@@ -35,6 +35,8 @@ dotnet build AllKeyShopPriceWatcher.csproj -c Release
 .\Pack.ps1 -Toolbox 'C:\Playnite\Toolbox.exe'
 ```
 
+El script genera `dist/AllKeyShopWatcher_<versión>.pext` con la versión de `extension.yaml`.
+
 ## Verificación
 
 Prueba real desde el cliente C# el 10 de diciembre de 2026 con la lista de ejemplo. Se leyeron **52 juegos** en dos páginas de **50 + 2**, todos con ID de catálogo. AllKeyShop publicó precio directamente en la lista para 44, el histórico devolvió observaciones recientes para 43 y un mínimo para 44. Ocho respuestas carecían de datos. La pasada final completó las 52 consultas sin errores.
