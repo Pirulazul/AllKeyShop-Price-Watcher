@@ -305,15 +305,21 @@ namespace AllKeyShopPriceWatcher
             var header = new StackPanel();
             DockPanel.SetDock(header, Dock.Top);
             layout.Children.Add(header);
-            header.Children.Add(new TextBlock
+            var title = new TextBlock
             {
                 Text = "AllKeyShop Price Watcher", FontSize = 25, FontWeight = FontWeights.SemiBold,
                 Margin = new Thickness(0, 0, 0, 12)
-            });
+            };
+            header.Children.Add(title);
             var controls = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
             header.Children.Add(controls);
             controls.Children.Add(selector);
-            controls.Children.Add(new TextBlock { Text = "Buscar juego", Margin = new Thickness(12, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center });
+            var searchLabel = new TextBlock
+            {
+                Text = "Buscar juego", Margin = new Thickness(12, 0, 6, 0),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            controls.Children.Add(searchLabel);
             controls.Children.Add(search);
             foreach (var filter in new[] { offers, excluded })
             {
@@ -329,6 +335,8 @@ namespace AllKeyShopPriceWatcher
             open = SettingsView.Button("Abrir en AllKeyShop", () => OpenSelected(plugin));
             actions.Children.Add(refresh);
             actions.Children.Add(open);
+            foreach (var label in new[] { title, searchLabel, status, count })
+                label.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
             header.Children.Add(status);
             header.Children.Add(count);
 

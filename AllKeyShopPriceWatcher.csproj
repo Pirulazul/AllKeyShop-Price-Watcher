@@ -3,7 +3,7 @@
     <TargetFramework>net462</TargetFramework>
     <UseWPF>true</UseWPF>
     <LangVersion>latest</LangVersion>
-    <Version>0.1.3</Version>
+    <Version>0.1.5</Version>
     <NuGetAudit>false</NuGetAudit>
     <DefaultItemExcludes>$(DefaultItemExcludes);tests/**;.research/**;dist/**;FreeGameClaimer/**</DefaultItemExcludes>
   </PropertyGroup>

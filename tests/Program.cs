@@ -61,6 +61,16 @@ internal static class Program
         var layout = new Preferences().Columns;
         watcher.Update(new List<WatchList> { list }, new List<WatchRow>(), "Prueba", false, layout);
         Check(watcher.Content is DockPanel, "Construcción WPF del panel lateral");
+        var header = ((DockPanel)watcher.Content).Children.OfType<StackPanel>().Single();
+        var labels = header.Children.OfType<TextBlock>()
+            .Concat(header.Children.OfType<WrapPanel>().SelectMany(panel => panel.Children.OfType<TextBlock>()))
+            .ToList();
+        watcher.Resources["TextBrush"] = System.Windows.Media.Brushes.White;
+        Check(labels.Count == 4 && labels.All(block => block.Foreground == System.Windows.Media.Brushes.White),
+            "El título, la búsqueda, el estado y el contador usan el color del tema oscuro");
+        watcher.Resources["TextBrush"] = System.Windows.Media.Brushes.Black;
+        Check(labels.All(block => block.Foreground == System.Windows.Media.Brushes.Black),
+            "Los cuatro textos reaccionan a un tema claro");
         var columns = ((DockPanel)watcher.Content).Children.OfType<DataGrid>().Single().Columns
             .Select(c => c.Header is TextBlock heading ? heading.Text : (string)c.Header);
         Check(columns.SequenceEqual(new[] { "Nombre del juego", "Precio oficial", "Precio en descuento",

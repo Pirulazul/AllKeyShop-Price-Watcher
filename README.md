@@ -1,4 +1,4 @@
-# AllKeyShop Price Watcher 0.1.3
+# AllKeyShop Price Watcher 0.1.5
 
 Complemento GenericPlugin en C# y WPF para Playnite en modo Escritorio. Monitoriza listas públicas de AllKeyShop y avisa cuando un precio observado se acerca al mínimo histórico publicado.
 
