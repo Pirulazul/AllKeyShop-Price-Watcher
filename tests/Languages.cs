@@ -74,7 +74,8 @@ internal static partial class Integration
                 var layout = (StackPanel)((ScrollViewer)settings.Content).Content;
                 var sellers = layout.Children.OfType<DataGrid>().Single().Columns.OfType<DataGridComboBoxColumn>().Single();
                 Check(sellers.ItemsSource.Cast<SettingsView.SellerOption>().First().Label == Labels.T("AllSellers") &&
-                    (string)layout.Children.OfType<Expander>().Single().Header == Labels.T("Columns"),
+                    layout.Children.OfType<Expander>().Any(e => Equals(e.Header, Labels.T("Columns"))) &&
+                    layout.Children.OfType<Expander>().Any(e => Equals(e.Header, Labels.T("Advanced"))),
                     locale + " sellers and settings");
                 var pickers = layout.Children.OfType<WrapPanel>().SelectMany(p => p.Children.OfType<StackPanel>())
                     .SelectMany(p => p.Children.OfType<ComboBox>()).ToList();

@@ -128,6 +128,25 @@ namespace AllKeyShopPriceWatcher
             var section = new Expander { Content = columnPanel, IsExpanded = false,
                 Header = T("Columns"), Margin = new Thickness(0, 16, 0, 6) };
             layout.Children.Add(section);
+            layout.Children.Add(new Expander
+            {
+                Header = T("Advanced"), Content = networkPanel, IsExpanded = false,
+                Margin = new Thickness(0, 6, 0, 8)
+            });
+            networkPanel.Children.Add(new TextBlock { Text = T("NetworkHint"), TextWrapping = TextWrapping.Wrap });
+            AddNumber(nameof(NetworkOptions.GamesPerHour));
+            AddNumber(nameof(NetworkOptions.RequestDelaySeconds));
+            AddNumber(nameof(NetworkOptions.TimeoutSeconds));
+            AddNumber(nameof(NetworkOptions.ListCacheMinutes));
+            AddNumber(nameof(NetworkOptions.HistoryHours));
+            AddNumber(nameof(NetworkOptions.PauseMinutes));
+            AddNumber(nameof(NetworkOptions.MaxPauseMinutes));
+            networkPanel.Children.Add(Check(T("PrioritizeDrops"), nameof(NetworkOptions.PrioritizeDrops)));
+            networkPanel.Children.Add(Check(T("ProgressivePause"), nameof(NetworkOptions.ProgressivePause)));
+            networkPanel.Children.Add(Button(T("ResetNetwork"), () =>
+            {
+                networkPanel.DataContext = this.preferences().Network = new NetworkOptions();
+            }));
             var columns = new DataGrid
             {
                 AutoGenerateColumns = false, CanUserAddRows = false, CanUserDeleteRows = false,
@@ -147,10 +166,27 @@ namespace AllKeyShopPriceWatcher
         }
 
         private readonly DataGrid columnGrid;
+        private readonly StackPanel networkPanel = new StackPanel();
+        private readonly List<TextBox> networkInputs = new List<TextBox>();
+
+        private void AddNumber(string property)
+        {
+            var row = new DockPanel { Margin = new Thickness(0, 3, 0, 3) };
+            var input = new TextBox { Width = 80, Margin = new Thickness(0, 0, 10, 0) };
+            input.SetBinding(TextBox.TextProperty, Edit(property));
+            networkInputs.Add(input);
+            row.Children.Add(input);
+            row.Children.Add(new TextBlock
+            {
+                Text = T(property), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center
+            });
+            networkPanel.Children.Add(row);
+        }
 
         internal void Bind()
         {
             DataContext = preferences();
+            networkPanel.DataContext = ((Preferences)DataContext).Network;
             lists.ItemsSource = ((Preferences)DataContext).Lists;
             if (lists.SelectedIndex < 0 && lists.Items.Count > 0) lists.SelectedIndex = 0;
         }
@@ -185,7 +221,8 @@ namespace AllKeyShopPriceWatcher
         internal bool Commit() => lists.CommitEdit(DataGridEditingUnit.Cell, true) &&
             lists.CommitEdit(DataGridEditingUnit.Row, true) &&
             columnGrid.CommitEdit(DataGridEditingUnit.Cell, true) &&
-            columnGrid.CommitEdit(DataGridEditingUnit.Row, true) && !Validation.GetHasError(interval);
+            columnGrid.CommitEdit(DataGridEditingUnit.Row, true) && !Validation.GetHasError(interval) &&
+            !networkInputs.Any(Validation.GetHasError);
 
         private void MoveColumn(DataGrid grid, int delta)
         {
@@ -256,7 +293,7 @@ namespace AllKeyShopPriceWatcher
     internal sealed class WatchRow
     {
         internal WatchRow(WatchList list, ListSnapshot snapshot, WishlistGame game, GamePrices prices,
-            HashSet<string> owned, int interval, bool stale)
+            HashSet<string> owned, int interval, bool stale, int historyHours = 72)
         {
             ListId = list.Id;
             ListName = list.Name;
@@ -279,11 +316,11 @@ namespace AllKeyShopPriceWatcher
             Difference = low?.Amount > 0 ? (CurrentAmount - low.Amount) / low.Amount : null;
             SavingsRate = OfficialAmount > 0 ? (OfficialAmount - CurrentAmount) / OfficialAmount : null;
             var changed = prices?.Changed(game) == true;
-            var fresh = !stale && !changed && prices != null && !prices.NeedsHistory(DateTime.UtcNow) &&
+            var fresh = !stale && !changed && prices != null && !prices.NeedsHistory(DateTime.UtcNow, historyHours) &&
                 prices.Fetched >= DateTime.UtcNow.AddMinutes(-interval - 15);
             var stillListed = !stale && !changed && prices?.HasBaseline == true &&
                 game.PublishedPrice.HasValue && current?.Amount == game.PublishedPrice &&
-                snapshot.Fetched >= DateTime.UtcNow.AddMinutes(-interval - 15) && !prices.NeedsHistory(DateTime.UtcNow);
+                snapshot.Fetched >= DateTime.UtcNow.AddMinutes(-interval - 15) && !prices.NeedsHistory(DateTime.UtcNow, historyHours);
             Interesting = (fresh || stillListed) && !Excluded && OfferRules.IsOffer(list, current, low);
             Observed = current?.Date.ToLocalTime().ToString("g") ?? "—";
             HistoricalDate = low?.Date.ToLocalTime().ToString("g") ?? "—";

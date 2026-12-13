@@ -118,4 +118,17 @@
     <sys:String x:Key="LOCAKSWatcherClickInstall">Fai clic per scaricare e installare.</sys:String>
     <sys:String x:Key="LOCAKSWatcherClickOpen">Fai clic per vedere la versione su GitHub.</sys:String>
     <sys:String x:Key="LOCAKSWatcherInstallError">AllKeyShop Price Watcher non ha potuto verificare o avviare l’aggiornamento. Fai clic per aprire GitHub.</sys:String>
+    <sys:String x:Key="LOCAKSWatcherAdvanced">Opzioni avanzate</sys:String>
+    <sys:String x:Key="LOCAKSWatcherNetworkHint">Il limite è condiviso tra tutte le liste. Un gioco può richiedere due richieste. Le attese imposte dal server vengono rispettate.</sys:String>
+    <sys:String x:Key="LOCAKSWatcherGamesPerHour">Giochi all’ora (0 = illimitati)</sys:String>
+    <sys:String x:Key="LOCAKSWatcherRequestDelaySeconds">Attesa tra le richieste (0–3600 s)</sys:String>
+    <sys:String x:Key="LOCAKSWatcherTimeoutSeconds">Tempo massimo per richiesta (1–3600 s)</sys:String>
+    <sys:String x:Key="LOCAKSWatcherListCacheMinutes">Cache delle liste (0–10080 min)</sys:String>
+    <sys:String x:Key="LOCAKSWatcherHistoryHours">Aggiornamento dello storico (1–8760 h)</sys:String>
+    <sys:String x:Key="LOCAKSWatcherPauseMinutes">Pausa iniziale dopo un errore (1–10080 min)</sys:String>
+    <sys:String x:Key="LOCAKSWatcherMaxPauseMinutes">Pausa massima (1–10080 min)</sys:String>
+    <sys:String x:Key="LOCAKSWatcherPrioritizeDrops">Dai priorità ai cali di prezzo</sys:String>
+    <sys:String x:Key="LOCAKSWatcherProgressivePause">Raddoppia la pausa dopo ogni errore consecutivo fino al massimo</sys:String>
+    <sys:String x:Key="LOCAKSWatcherResetNetwork">Ripristina opzioni avanzate</sys:String>
+    <sys:String x:Key="LOCAKSWatcherBadNetwork">Verifica le opzioni avanzate. La pausa massima non può essere inferiore a quella iniziale.</sys:String>
 </ResourceDictionary>

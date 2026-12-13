@@ -117,7 +117,17 @@ internal static class Program
         ui.Bind();
         Check(ui.Content is ScrollViewer, "Construcción WPF de ajustes");
         var panel = (StackPanel)((ScrollViewer)ui.Content).Content;
-        Check(!panel.Children.OfType<Expander>().Single().IsExpanded, "Columnas plegadas");
+        var expanders = panel.Children.OfType<Expander>().ToList();
+        Check(expanders.Count == 2 && expanders.All(e => !e.IsExpanded), "Columnas y opciones avanzadas plegadas");
+        var advanced = (StackPanel)expanders.Last().Content;
+        var limit = advanced.Children.OfType<DockPanel>().First().Children.OfType<TextBox>().Single();
+        limit.Dispatcher.Invoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, new Action(() => { }));
+        limit.SetCurrentValue(TextBox.TextProperty, "45");
+        Check(options.Network.GamesPerHour == 45, "Edición del límite desde WPF");
+        limit.SetCurrentValue(TextBox.TextProperty, "abc");
+        Check(!ui.Commit(), "Rechaza texto no numérico en la sección plegada");
+        advanced.Children.OfType<Button>().Single().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(options.Network.GamesPerHour == 30 && ui.Commit(), "Restablece opciones avanzadas");
         var pickers = panel.Children.OfType<WrapPanel>().SelectMany(p => p.Children.OfType<StackPanel>())
             .SelectMany(p => p.Children.OfType<ComboBox>()).ToList();
         var selector = pickers.First();

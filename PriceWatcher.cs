@@ -20,7 +20,6 @@ namespace AllKeyShopPriceWatcher
     public sealed class PriceWatcher : GenericPlugin
     {
         private static readonly ILogger Log = LogManager.GetLogger();
-        private static readonly TimeSpan ListAge = TimeSpan.FromMinutes(10);
         private readonly Func<DateTime> utcNow;
         private readonly WatchSettings settings;
         private readonly PluginUpdates updates;
@@ -165,6 +164,8 @@ namespace AllKeyShopPriceWatcher
                 }
                 return;
             }
+            var network = preferences.Network;
+            client.Network = network;
             busy = true;
             status = T("Refreshing");
             Render();
@@ -196,7 +197,7 @@ namespace AllKeyShopPriceWatcher
                         {
                             snapshot = state.Lists.Values.Where(s => string.Equals(s.Url, url, StringComparison.OrdinalIgnoreCase))
                                 .OrderByDescending(s => s.Fetched).FirstOrDefault();
-                            if (snapshot == null || utcNow() - snapshot.Fetched >= ListAge)
+                            if (snapshot == null || utcNow() - snapshot.Fetched >= TimeSpan.FromMinutes(network.ListCacheMinutes))
                             {
                                 var games = await client.WishlistAsync(url, token);
                                 if (preferences != settings.Current) break;
@@ -228,20 +229,20 @@ namespace AllKeyShopPriceWatcher
                 {
                     state.Prices.TryGetValue(game.Id, out var cached);
                     return new { Game = game, Cached = cached, Changed = cached?.Changed(game) == true };
-                }).Where(x => x.Changed || x.Cached == null || x.Cached.NeedsHistory(now) ||
+                }).Where(x => x.Changed || x.Cached == null || x.Cached.NeedsHistory(now, network.HistoryHours) ||
                     (!x.Cached.HasBaseline && now - x.Cached.Fetched >= TimeSpan.FromHours(1)) ||
                     unavailable.Contains(x.Game.Id))
-                    .OrderByDescending(x => x.Changed && x.Game.PublishedPrice.HasValue)
+                    .OrderByDescending(x => network.PrioritizeDrops && x.Changed && x.Game.PublishedPrice < x.Cached.PublishedAtFetch)
                     .ThenByDescending(x => x.Game.PublishedPrice.HasValue)
                     .ThenBy(x => x.Cached?.Fetched ?? DateTime.MinValue).ToList();
                 pending = queue.Count;
                 foreach (var job in queue)
                 {
                     token.ThrowIfCancellationRequested();
-                    if (preferences != settings.Current || !state.ReserveDetail(utcNow())) break;
+                    if (preferences != settings.Current || !state.ReserveDetail(utcNow(), network)) break;
                     try
                     {
-                        var reuse = job.Cached != null && !job.Cached.NeedsHistory(now) ? job.Cached : null;
+                        var reuse = job.Cached != null && !job.Cached.NeedsHistory(now, network.HistoryHours) ? job.Cached : null;
                         var prices = await client.PricesAsync(job.Game, token, reuse);
                         prices.Fetched = utcNow();
                         if (reuse == null) prices.HistoryFetched = prices.Fetched;
@@ -257,6 +258,13 @@ namespace AllKeyShopPriceWatcher
                         foreach (var list in ready.Where(l => state.Lists[l.Id].Games.Any(g => g.Id == job.Game.Id)))
                             errors[list.Id] = Format("GameError", job.Game.Name, Describe(exception));
                         PauseOnFailure(exception);
+                        continue;
+                    }
+                    if (checkedGames == 1 || checkedGames % 5 == 0)
+                    {
+                        state.Save(statePath);
+                        status = Format("Progress", pagesRead, checkedGames, pending);
+                        Render();
                     }
                 }
                 if (preferences != settings.Current)
@@ -280,7 +288,7 @@ namespace AllKeyShopPriceWatcher
                         // A published amount is a hint, never a verified card price.
                         if (state.Prices.TryGetValue(game.Id, out var prices) && !unavailable.Contains(game.Id) &&
                             !prices.Changed(game) && now - prices.Fetched < TimeSpan.FromMinutes(15) &&
-                            !prices.NeedsHistory(now))
+                            !prices.NeedsHistory(now, network.HistoryHours))
                             Evaluate(list, game, prices, alerts, candidates);
                     }
                     foreach (var key in alerts.Keys.Where(k => !eligible.Contains(k)).ToList()) alerts.Remove(key);
@@ -328,7 +336,7 @@ namespace AllKeyShopPriceWatcher
         private void PauseOnFailure(Exception error)
         {
             if (error is HttpRequestException || error is TaskCanceledException)
-                state.Pause(utcNow(), utcNow() + client.RetryAfter);
+                state.Pause(utcNow(), utcNow() + client.RetryAfter, client.Network);
         }
 
         private string PauseMessage() =>
@@ -394,7 +402,7 @@ namespace AllKeyShopPriceWatcher
                     var prices = game.Id != null && state.Prices.TryGetValue(game.Id, out var cached) ? cached : null;
                     rows.Add(new WatchRow(list, snapshot, game, prices, owned, Interval(list, settings.Current),
                         state.RetryAfter > utcNow() || unavailableLists.Contains(list.Id) ||
-                        (game.Id != null && unavailable.Contains(game.Id))));
+                        (game.Id != null && unavailable.Contains(game.Id)), settings.Current.Network.HistoryHours));
                 }
             }
 

@@ -17,8 +17,8 @@ namespace AllKeyShopPriceWatcher
         public bool HasBaseline { get; set; }
 
         internal bool Changed(WishlistGame game) => HasBaseline && PublishedAtFetch != game.PublishedPrice;
-        internal bool NeedsHistory(DateTime now) =>
-            (HistoryFetched == default ? Fetched : HistoryFetched) <= now.AddDays(-3) ||
+        internal bool NeedsHistory(DateTime now, int historyHours = 72) =>
+            (HistoryFetched == default ? Fetched : HistoryFetched) <= now.AddHours(-historyHours) ||
             Annual.Any(p => p.Date < now.Date.AddYears(-1));
 
         public List<PricePoint> Offers { get; set; } = new List<PricePoint>();

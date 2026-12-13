@@ -44,7 +44,8 @@ namespace AllKeyShopPriceWatcher
         private static readonly Regex ListPath = new Regex(@"^/blog/list/([\w-]+)/([0-9]+)/?$", RegexOptions.IgnoreCase);
         private readonly HttpClient http;
         private readonly bool pace;
-        private DateTime nextRequest;
+        private DateTime lastResponse;
+        internal NetworkOptions Network { get; set; } = new NetworkOptions();
         internal TimeSpan? RetryAfter { get; private set; }
         internal bool Restricted { get; private set; }
 
@@ -58,10 +59,10 @@ namespace AllKeyShopPriceWatcher
                 AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate
             })
             {
-                Timeout = TimeSpan.FromSeconds(25),
+                Timeout = System.Threading.Timeout.InfiniteTimeSpan,
                 MaxResponseContentBufferSize = 32 * 1024 * 1024
             };
-            http.DefaultRequestHeaders.UserAgent.ParseAdd("Playnite-AllKeyShop-Price-Watcher/0.2.3");
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("Playnite-AllKeyShop-Price-Watcher/0.2.4");
         }
 
         public static string NormalizeList(string value)
@@ -172,13 +173,15 @@ namespace AllKeyShopPriceWatcher
         private async Task<string> DownloadAsync(Uri uri, CancellationToken token)
         {
             // The watcher issues requests sequentially, including pagination.
-            var wait = nextRequest - DateTime.UtcNow;
+            var wait = lastResponse.AddSeconds(Network.RequestDelaySeconds) - DateTime.UtcNow;
             if (pace && wait > TimeSpan.Zero) await Task.Delay(wait, token).ConfigureAwait(false);
             RetryAfter = null;
             Restricted = false;
-            using (var response = await http.GetAsync(uri, token).ConfigureAwait(false))
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+            timeout.CancelAfter(TimeSpan.FromSeconds(Network.TimeoutSeconds));
+            using (var response = await http.GetAsync(uri, timeout.Token).ConfigureAwait(false))
             {
-                nextRequest = DateTime.UtcNow.AddSeconds(2);
+                lastResponse = DateTime.UtcNow;
                 Restricted = (int)response.StatusCode == 429 || (int)response.StatusCode == 403;
                 if (!response.IsSuccessStatusCode)
                 {

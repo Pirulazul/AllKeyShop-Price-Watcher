@@ -27,8 +27,30 @@ namespace AllKeyShopPriceWatcher
         public SellerScope Sellers { get; set; }
     }
 
+    public sealed class NetworkOptions
+    {
+        public int GamesPerHour { get; set; } = 30;
+        public int RequestDelaySeconds { get; set; } = 10;
+        public int TimeoutSeconds { get; set; } = 25;
+        public int ListCacheMinutes { get; set; } = 10;
+        public int HistoryHours { get; set; } = 72;
+        public int PauseMinutes { get; set; } = 30;
+        public int MaxPauseMinutes { get; set; } = 480;
+        public bool PrioritizeDrops { get; set; } = true;
+        public bool ProgressivePause { get; set; } = true;
+
+        internal bool IsValid() =>
+            GamesPerHour >= 0 && RequestDelaySeconds >= 0 && RequestDelaySeconds <= 3600 &&
+            TimeoutSeconds >= 1 && TimeoutSeconds <= 3600 &&
+            ListCacheMinutes >= 0 && ListCacheMinutes <= 10080 &&
+            HistoryHours >= 1 && HistoryHours <= 8760 &&
+            PauseMinutes >= 1 && PauseMinutes <= 10080 &&
+            MaxPauseMinutes >= PauseMinutes && MaxPauseMinutes <= 10080;
+    }
+
     public sealed class Preferences
     {
+        public NetworkOptions Network { get; set; } = new NetworkOptions();
         public int UpdateMode { get; set; } = 1;
         public bool Startup { get; set; } = true;
         public bool UseGeneralInterval { get; set; } = true;
@@ -50,6 +72,7 @@ namespace AllKeyShopPriceWatcher
         {
             this.plugin = plugin;
             Current = saved ?? new Preferences();
+            if (Current.Network?.IsValid() != true) Current.Network = new NetworkOptions();
             Current.Columns = WatchView.NormalizeColumns(Current.Columns);
         }
 
@@ -81,6 +104,7 @@ namespace AllKeyShopPriceWatcher
             errors = new List<string>();
             if (Draft == null) return true;
             if (View != null && !View.Commit()) errors.Add(T("CheckNumbers"));
+            if (!Draft.Network.IsValid()) errors.Add(T("BadNetwork"));
             if (!Draft.Columns.Any(column => column.Visible)) errors.Add(T("OneColumn"));
             if (Draft.Interval < 15 || Draft.Interval > 1440)
                 errors.Add(T("BadInterval"));

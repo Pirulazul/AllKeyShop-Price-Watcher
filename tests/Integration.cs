@@ -86,6 +86,28 @@ internal static partial class Integration
 
             var settings = (WatchSettings)plugin.GetSettings(false);
             settings.BeginEdit();
+            settings.Draft.Network.PauseMinutes = 500;
+            Check(!settings.VerifySettings(out _), "Rechaza una pausa inicial superior al máximo");
+            settings.CancelEdit();
+            settings.BeginEdit();
+            Check(settings.Draft.Network.PauseMinutes == 30, "Cancelar descarta cambios avanzados");
+            var limits = new WatchState();
+            var defaults = settings.Draft.Network;
+            Check(Enumerable.Range(0, 30).All(i => limits.ReserveDetail(now, defaults)), "Admite 30 juegos");
+            Check(!limits.ReserveDetail(now, defaults), "Presupuesto predeterminado de 30 juegos");
+            defaults.GamesPerHour = 0;
+            Check(limits.ReserveDetail(now, defaults), "Límite horario desactivado");
+            limits.Pause(now, null, defaults);
+            limits.Pause(now.AddMinutes(30), null, defaults);
+            Check(limits.RetryAfter == now.AddMinutes(90), "Pausa progresiva");
+            settings.Draft.Network = new NetworkOptions
+            {
+                GamesPerHour = 4, RequestDelaySeconds = 7, TimeoutSeconds = 33,
+                ListCacheMinutes = 8, HistoryHours = 70, PauseMinutes = 12,
+                MaxPauseMinutes = 99, ProgressivePause = false, PrioritizeDrops = false
+            };
+            limits.Pause(now, null, settings.Draft.Network);
+            Check(limits.RetryAfter == now.AddMinutes(12), "Pausa fija");
             settings.Draft.Lists.Add(new WatchList { Name = "Primera lista", Url = Program.Example });
             settings.Draft.Lists.Add(new WatchList { Name = "Otra lista", Url = Program.Example, IgnoreOwned = true });
             settings.Draft.Lists[0].Margin = 0;
@@ -103,6 +125,11 @@ internal static partial class Integration
             plugin.OnApplicationStopped(new OnApplicationStoppedEventArgs());
             handler = new Quotes();
             plugin = new PriceWatcher(api, new AllKeyShopClient(handler), () => now);
+            var saved = ((WatchSettings)plugin.GetSettings(false)).Current.Network;
+            Check(saved.GamesPerHour == 4 && saved.RequestDelaySeconds == 7 && saved.TimeoutSeconds == 33 &&
+                saved.ListCacheMinutes == 8 && saved.HistoryHours == 70 && saved.PauseMinutes == 12 &&
+                saved.MaxPauseMinutes == 99 && !saved.ProgressivePause && !saved.PrioritizeDrops,
+                "Las nueve opciones se conservan al reiniciar");
             var restoredColumns = ((WatchSettings)plugin.GetSettings(false)).Current.Columns;
             Check(restoredColumns.First().Id == "discount" && !restoredColumns.Single(column => column.Id == "low").Visible,
                 "La configuración de columnas se conserva al reiniciar");
@@ -128,11 +155,14 @@ internal static partial class Integration
             Check(messages.Count == 3, "Un fallo HTTP conserva el estado y no avisa");
             handler.Fail = false;
             var beforePause = handler.ListRequests;
-            now = now.AddMinutes(15);
+            now = now.AddMinutes(saved.PauseMinutes - 1);
             await plugin.RefreshAsync(null, true);
             Check(handler.ListRequests == beforePause, "Pausa tras error incluso en modo manual");
-            now = now.AddMinutes(20);
+            now = now.AddMinutes(1);
             handler.Amount = 10;
+            await plugin.RefreshAsync(null, true);
+            Check(handler.ListRequests > beforePause, "Reintento al cumplirse la pausa configurada");
+            now = now.AddMinutes(23);
             games.Add(new Game { Name = "Demo" });
             settings = (WatchSettings)plugin.GetSettings(false);
             settings.BeginEdit();
@@ -201,6 +231,22 @@ internal static partial class Integration
             now = now.AddHours(1);
             await plugin.RefreshAsync(null, true);
             Check(handler.Total - baseline == 1, "HTTP 429 detiene la descarga y respeta Retry-After");
+            settings = (WatchSettings)plugin.GetSettings(false);
+            settings.BeginEdit();
+            settings.Draft.Network.GamesPerHour = 0;
+            settings.Draft.Network.ListCacheMinutes = 0;
+            settings.Draft.Network.HistoryHours = 1;
+            settings.EndEdit();
+            handler.Block = false;
+            await plugin.RefreshAsync(null, true);
+            Check(handler.Total - baseline == 1, "Sin límite también respeta Retry-After");
+            now = now.AddHours(4);
+            baseline = handler.Total;
+            await plugin.RefreshAsync(null, true);
+            Check(handler.Total - baseline == 110, "Sin límite renueva 54 fichas e históricos en una pasada");
+            baseline = handler.Total;
+            await plugin.RefreshAsync(null, true);
+            Check(handler.Total - baseline == 2, "Caché de listas desactivada sin repetir detalles");
         }
         finally
         {

@@ -1,4 +1,4 @@
-# AllKeyShop Price Watcher 0.2.3
+# AllKeyShop Price Watcher 0.2.4
 
 Complemento GenericPlugin en C# y WPF para Playnite en modo Escritorio. Monitoriza listas públicas de AllKeyShop y avisa cuando un precio observado se acerca al mínimo observado de la serie o del último año.
 
@@ -36,13 +36,25 @@ Para añadir un idioma, copia `Localization/en_US.xaml` con el código de idioma
 
 ## Consumo de red
 
-La actualización descarga cada lista una vez por URL y reutiliza sus páginas durante diez minutos. **Publicado en lista** recoge el precio orientativo sin filtros. Si faltan detalles o hay un cambio pendiente, **Estado** también muestra ese importe cuando está disponible. **Tarjeta** conserva la última oferta comprobada. El complemento nunca envía alertas basadas únicamente en el importe de la lista.
+La actualización descarga cada lista una vez por URL y reutiliza sus páginas durante diez minutos por defecto. **Publicado en lista** recoge el precio orientativo sin filtros. Si faltan detalles o hay un cambio pendiente, **Estado** también muestra ese importe cuando está disponible. **Tarjeta** conserva la última oferta comprobada. El complemento nunca envía alertas basadas únicamente en el importe de la lista.
 
-Todas las listas comparten un máximo de cuatro juegos con consultas de detalle por hora, incluso al pulsar **Actualizar** o reiniciar. Los cambios de precio tienen prioridad. La ficha y el histórico se renuevan por turnos al cabo de 72 horas. Un cambio en lista puede adelantar la ficha sin volver a descargar el histórico. También se renueva un mínimo anual que sale de su ventana. Las variaciones de una oferta filtrada que no alteren el precio general pueden tardar en detectarse.
+En **Ajustes → Opciones avanzadas**, los cambios se guardan al aceptar. Cancelar descarta la edición. El botón de restablecimiento afecta solo a esta sección. Los valores iniciales también se usan al actualizar desde versiones sin estas opciones.
 
-Con 54 juegos en dos páginas, una pasada sin cambios y con la caché al día necesita dos peticiones. La primera pasada en frío necesita como máximo diez. Con intervalos de una hora, completar los 54 juegos requiere al menos 14 pasadas. Los datos se guardan en la carpeta de la extensión. Se conserva la caché de la versión 0.2.0.
+| Opción | Valor inicial | Efecto |
+| --- | --- | --- |
+| Juegos por hora | 30 | Límite compartido por todas las listas en los últimos 60 minutos, incluso al reiniciar. 0 elimina el límite local. |
+| Espera entre peticiones | 10 s | Se aplica entre respuestas y nuevas peticiones, también al paginar. 0 elimina la espera adicional. |
+| Tiempo máximo por petición | 25 s | Tiempo de espera de la respuesta. |
+| Caché de listas | 10 min | 0 vuelve a leer cada URL en cada actualización. |
+| Renovación del histórico | 72 h | Una bajada puede adelantar la consulta de la ficha sin repetir el histórico. El mínimo anual también se renueva si sale de su ventana. |
+| Prioridad de bajadas | Activada | Comprueba antes los juegos cuyo precio publicado ha bajado desde la última comprobación. |
+| Pausa inicial | 30 min | Suspende las consultas tras un fallo de conexión o error HTTP. |
+| Pausa máxima | 480 min | Limita la pausa local. Se respeta cualquier espera mayor indicada por el servidor. |
+| Pausa progresiva | Activada | Duplica la pausa con cada fallo consecutivo. Al desactivarla se usa la pausa inicial fija. |
 
-Las peticiones a AllKeyShop se espacian dos segundos. Ante un fallo de conexión o una respuesta HTTP de error, se suspenden las consultas durante 30 minutos, con espera progresiva hasta ocho horas y respetando una espera mayor indicada por el servidor. El panel indica cuándo termina la pausa. El siguiente intento se realiza al actualizar manualmente o cuando corresponda según la programación.
+Con 54 juegos en dos páginas y sin caché, la primera pasada con los valores iniciales necesita hasta 62 peticiones. Puede completar los 24 juegos restantes cuando se libere el cupo horario. Sin límite, puede hacer 110 peticiones en una sola pasada. Con los detalles al día y sin cambios, solo necesita las dos páginas cuando caduca la caché de listas. Los cambios de una oferta filtrada que no alteren el precio general pueden tardar en detectarse.
+
+El panel indica cuándo termina una pausa. El siguiente intento se realiza al actualizar manualmente o cuando corresponda según la programación. Los datos se guardan en la carpeta de la extensión. Se conserva la caché de la versión 0.2.0.
 
 ## Actualizar el complemento
 
@@ -68,7 +80,7 @@ La prueba de integración simula Playnite. La verificación con capturas locales
 ```powershell
 dotnet build tests/Smoke.csproj -c Release
 .\tests\bin\Release\net462\Smoke.exe --integration
-.\tests\bin\Release\net462\Smoke.exe --languages .\dist\AllKeyShopWatcher_0.2.3.pext
+.\tests\bin\Release\net462\Smoke.exe --languages .\dist\AllKeyShopWatcher_0.2.4.pext
 .\tests\bin\Release\net462\Smoke.exe --samples '<carpeta de capturas>'
 .\tests\bin\Release\net462\Smoke.exe --live '<URL de tu lista pública>'
 ```

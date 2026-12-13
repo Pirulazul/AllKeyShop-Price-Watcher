@@ -35,18 +35,19 @@ namespace AllKeyShopPriceWatcher
         public DateTime RetryAfter { get; set; }
         public int FailedRuns { get; set; }
 
-        internal bool ReserveDetail(DateTime now)
+        internal bool ReserveDetail(DateTime now, NetworkOptions network)
         {
             DetailRequests.RemoveAll(t => t <= now.AddHours(-1));
-            if (DetailRequests.Count >= 4 || RetryAfter > now) return false;
+            if ((network.GamesPerHour > 0 && DetailRequests.Count >= network.GamesPerHour) || RetryAfter > now) return false;
             DetailRequests.Add(now);
             return true;
         }
 
-        internal void Pause(DateTime now, DateTime? serverDeadline)
+        internal void Pause(DateTime now, DateTime? serverDeadline, NetworkOptions network)
         {
-            FailedRuns = Math.Min(5, FailedRuns + 1);
-            RetryAfter = now.AddMinutes(30 * (1 << (FailedRuns - 1)));
+            FailedRuns = Math.Min(15, FailedRuns + 1);
+            var factor = network.ProgressivePause ? 1 << (FailedRuns - 1) : 1;
+            RetryAfter = now.AddMinutes(Math.Min(network.MaxPauseMinutes, network.PauseMinutes * factor));
             if (serverDeadline > RetryAfter) RetryAfter = serverDeadline.Value;
         }
 
