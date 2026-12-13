@@ -3,7 +3,7 @@
     <TargetFramework>net462</TargetFramework>
     <UseWPF>true</UseWPF>
     <LangVersion>latest</LangVersion>
-    <Version>0.2.1</Version>
+    <Version>0.2.2</Version>
     <NuGetAudit>false</NuGetAudit>
     <DefaultItemExcludes>$(DefaultItemExcludes);tests/**;.research/**;dist/**;FreeGameClaimer/**</DefaultItemExcludes>
   </PropertyGroup>
@@ -13,6 +13,8 @@
     <PackageReference Include="Newtonsoft.Json" Version="10.0.3" ExcludeAssets="runtime" />
     <Reference Include="System.Net.Http" />
     <Reference Include="System.IO.Compression" />
+    <Page Remove="Localization/*.xaml" />
+    <None Include="Localization/*.xaml" CopyToOutputDirectory="PreserveNewest" />
     <None Update="extension.yaml" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

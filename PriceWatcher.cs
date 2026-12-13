@@ -1,3 +1,4 @@
+using static AllKeyShopPriceWatcher.Labels;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -52,7 +53,7 @@ namespace AllKeyShopPriceWatcher
             catch (Exception exception)
             {
                 Log.Warn(exception, "Could not read AllKeyShop settings.");
-                status = "No se pudo leer la configuración guardada.";
+                status = T("SettingsError");
             }
             settings = new WatchSettings(this, preferences);
             updates = new PluginUpdates(api, Id, () => settings.Current.UpdateMode, Open, shutdown.Token);
@@ -61,7 +62,7 @@ namespace AllKeyShopPriceWatcher
             {
                 Log.Warn(exception, "Could not read AllKeyShop cache.");
                 state = new WatchState();
-                status = "No se pudo leer la caché local.";
+                status = T("CacheError");
             }
 
             timer = new DispatcherTimer(DispatcherPriority.Background, Application.Current.Dispatcher)
@@ -165,7 +166,7 @@ namespace AllKeyShopPriceWatcher
                 return;
             }
             busy = true;
-            status = "Actualizando…";
+            status = T("Refreshing");
             Render();
             var token = shutdown.Token;
             var snapshots = new Dictionary<string, ListSnapshot>(StringComparer.OrdinalIgnoreCase);
@@ -213,7 +214,7 @@ namespace AllKeyShopPriceWatcher
                     catch (Exception exception) when (!token.IsCancellationRequested)
                     {
                         Log.Warn(exception, "Could not refresh AllKeyShop wishlist.");
-                        errors[list.Id] = "No se pudo leer la lista. " + Describe(exception);
+                        errors[list.Id] = Format("ListError", Describe(exception));
                         unavailableLists.Add(list.Id);
                         PauseOnFailure(exception);
                     }
@@ -221,7 +222,7 @@ namespace AllKeyShopPriceWatcher
                 }
 
                 if (preferences != settings.Current) return;
-                status = "Listas leídas. Comprobando ofertas…";
+                status = T("CheckingOffers");
                 Render();
                 var queue = jobs.Values.Select(game =>
                 {
@@ -254,7 +255,7 @@ namespace AllKeyShopPriceWatcher
                         unavailable.Add(job.Game.Id);
                         Log.Warn(exception, "Could not refresh AllKeyShop product " + job.Game.Id);
                         foreach (var list in ready.Where(l => state.Lists[l.Id].Games.Any(g => g.Id == job.Game.Id)))
-                            errors[list.Id] = "No se pudo comprobar " + job.Game.Name + ". " + Describe(exception);
+                            errors[list.Id] = Format("GameError", job.Game.Name, Describe(exception));
                         PauseOnFailure(exception);
                     }
                 }
@@ -304,21 +305,21 @@ namespace AllKeyShopPriceWatcher
                         Notify(deal);
                     }
                     status = state.RetryAfter > utcNow() ? PauseMessage() :
-                        $"Listas descargadas: {pagesRead} · Ofertas comprobadas: {checkedGames} · Pendientes: {pending}";
+                        Format("Progress", pagesRead, checkedGames, pending);
                 }
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
             catch (Exception exception)
             {
                 Log.Error(exception, "AllKeyShop refresh failed.");
-                status = "Error durante la actualización. Consulta el registro de Playnite.";
+                status = T("RefreshError");
             }
             finally
             {
                 busy = false;
                 if (!token.IsCancellationRequested)
                 {
-                    if (preferences != settings.Current) status = "Configuración guardada. Actualización pendiente.";
+                    if (preferences != settings.Current) status = T("Saved");
                     Render();
                 }
             }
@@ -331,14 +332,14 @@ namespace AllKeyShopPriceWatcher
         }
 
         private string PauseMessage() =>
-            $"Consultas en pausa hasta {state.RetryAfter.ToLocalTime():g}. Se conservan los datos guardados.";
+            Format("Paused", state.RetryAfter.ToLocalTime());
 
         private string Describe(Exception error)
         {
-            if (client.Restricted) return "AllKeyShop ha limitado el acceso.";
-            if (error is TaskCanceledException) return "Se agotó el tiempo de espera.";
-            if (error is HttpRequestException) return "No se pudo conectar con AllKeyShop.";
-            return error.Message;
+            if (client.Restricted) return T("Restricted");
+            if (error is TaskCanceledException) return T("Timeout");
+            if (error is HttpRequestException) return T("Offline");
+            return T("InvalidData");
         }
 
         private static void Evaluate(WatchList list, WishlistGame game, GamePrices prices,
@@ -363,7 +364,8 @@ namespace AllKeyShopPriceWatcher
         {
             PlayniteApi.Notifications.Add(new NotificationMessage(
                 Id + ":" + deal.Game.Id,
-                $"AllKeyShop · {deal.Game.Name} a {deal.Current.Amount:0.00} € con tarjeta · mínimo {(deal.Annual ? "12 meses" : "serie")} {deal.Low.Amount:0.00} € · {deal.Current.Description} · histórico según filtros, comisiones sin verificar",
+                Format("Deal", deal.Game.Name, deal.Current.Amount, T(deal.Annual ? "Annual" : "Low"),
+                    deal.Low.Amount, deal.Current.Description),
                 NotificationType.Info, () => Open(deal.Game.Url)));
         }
 
@@ -373,7 +375,7 @@ namespace AllKeyShopPriceWatcher
             catch (Exception exception)
             {
                 Log.Warn(exception, "Could not open AllKeyShop.");
-                PlayniteApi.Dialogs.ShowMessage("No se pudo abrir el enlace.");
+                PlayniteApi.Dialogs.ShowMessage(T("LinkError"));
             }
         }
 
@@ -397,7 +399,7 @@ namespace AllKeyShopPriceWatcher
             }
 
             var details = lists.Where(l => errors.ContainsKey(l.Id)).Select(l => l.Name + " · " + errors[l.Id]);
-            var message = lists.Count == 0 ? "Añade una lista pública en la configuración del complemento." : status;
+            var message = lists.Count == 0 ? T("Empty") : status;
             view.Update(lists.ToList(), rows, string.Join("\n", new[] { message }.Concat(details).Where(s => !string.IsNullOrEmpty(s))),
                 busy, settings.Current.Columns);
         }

@@ -1,3 +1,4 @@
+using static AllKeyShopPriceWatcher.Labels;
 using Newtonsoft.Json.Linq;
 using Playnite.SDK;
 using System;
@@ -57,7 +58,7 @@ namespace AllKeyShopPriceWatcher
         internal async Task<string> Search(bool manual)
         {
             if (token.IsCancellationRequested || (!manual && mode() == 0)) return "";
-            if (checking) return "Búsqueda en curso.";
+            if (checking) return T("Busy");
             checking = true;
             try
             {
@@ -67,13 +68,13 @@ namespace AllKeyShopPriceWatcher
                     var release = JObject.Parse(await response.Content.ReadAsStringAsync());
                     if (token.IsCancellationRequested || (!manual && mode() == 0)) return "";
                     var next = Candidate(release, Installed);
-                    if (next == null) return "No hay actualizaciones disponibles.";
+                    if (next == null) return T("UpToDate");
                     pending = release;
                     Announce(next);
-                    return "Disponible la versión " + next;
+                    return Format("Available", next);
                 }
             }
-            catch (Exception) { return "No se pudo consultar la versión en GitHub."; }
+            catch (Exception) { return T("GitHubError"); }
             finally { checking = false; }
         }
 
@@ -87,8 +88,8 @@ namespace AllKeyShopPriceWatcher
         private void Announce(Version version)
         {
             var install = mode() == 2;
-            var text = $"AllKeyShop Price Watcher {version} disponible. " +
-                (install ? "Pulsa para descargar e instalar." : "Pulsa para ver la versión en GitHub.");
+            var text = "AllKeyShop Price Watcher · " + Format("Available", version) + ". " +
+                (install ? T("ClickInstall") : T("ClickOpen"));
             var old = api.Notifications.Messages.FirstOrDefault(m => m.Id == MessageId);
             if (old?.Text == text) return;
             if (old != null) api.Notifications.Remove(MessageId);
@@ -114,6 +115,11 @@ namespace AllKeyShopPriceWatcher
             return asset;
         }
 
+        internal static bool ValidEntry(string path) =>
+            path == Module || path == "extension.yaml" || path == "LICENSE" ||
+            path == "THIRD-PARTY-NOTICES.md" || path == "icon.png" ||
+            Regex.IsMatch(path, @"\ALocalization/[a-z]{2}_[A-Z]{2}\.xaml\z");
+
         internal static void Verify(byte[] bytes, JObject asset, Version version, Guid id)
         {
             using (var hash = SHA256.Create())
@@ -124,9 +130,8 @@ namespace AllKeyShopPriceWatcher
             }
             using (var archive = new ZipArchive(new MemoryStream(bytes)))
             {
-                string[] allowed = { Module, "extension.yaml", "LICENSE", "THIRD-PARTY-NOTICES.md", "icon.png" };
-                if (archive.Entries.Any(e => !allowed.Contains(e.FullName) || e.Length > Limit) ||
-                    archive.Entries.GroupBy(e => e.FullName).Any(g => g.Count() != 1) ||
+                if (archive.Entries.Any(e => !ValidEntry(e.FullName.Replace('\\', '/')) || e.Length > Limit) ||
+                    archive.Entries.GroupBy(e => e.FullName.Replace('\\', '/'), StringComparer.OrdinalIgnoreCase).Any(g => g.Count() != 1) ||
                     !(archive.GetEntry(Module)?.Length > 0))
                     throw new InvalidDataException("Contenido de paquete inesperado.");
                 var manifest = archive.GetEntry("extension.yaml");
@@ -167,7 +172,7 @@ namespace AllKeyShopPriceWatcher
             {
                 if (!token.IsCancellationRequested)
                     api.Notifications.Add(new NotificationMessage(MessageId + ":error",
-                        "AllKeyShop Price Watcher no pudo verificar o iniciar la actualización. Pulsa para abrir GitHub.",
+                        T("InstallError"),
                         NotificationType.Error, () => open(Releases)));
             }
             finally { downloading = false; }

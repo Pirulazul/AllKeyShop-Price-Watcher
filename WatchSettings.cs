@@ -1,3 +1,4 @@
+using static AllKeyShopPriceWatcher.Labels;
 using System;
 using System.Collections.ObjectModel;
 using System.Collections.Generic;
@@ -10,7 +11,7 @@ namespace AllKeyShopPriceWatcher
     public sealed class WatchList
     {
         public Guid Id { get; set; } = Guid.NewGuid();
-        public string Name { get; set; } = "Nueva lista";
+        public string Name { get; set; } = T("NewList");
         public string Url { get; set; } = "";
         public bool Enabled { get; set; } = true;
         public bool IgnoreOwned { get; set; }
@@ -79,19 +80,19 @@ namespace AllKeyShopPriceWatcher
         {
             errors = new List<string>();
             if (Draft == null) return true;
-            if (View != null && !View.Commit()) errors.Add("Revisa los valores numéricos de la configuración.");
-            if (!Draft.Columns.Any(column => column.Visible)) errors.Add("Muestra al menos una columna del panel.");
+            if (View != null && !View.Commit()) errors.Add(T("CheckNumbers"));
+            if (!Draft.Columns.Any(column => column.Visible)) errors.Add(T("OneColumn"));
             if (Draft.Interval < 15 || Draft.Interval > 1440)
-                errors.Add("El intervalo general debe estar entre 15 y 1440 minutos.");
+                errors.Add(T("BadInterval"));
 
             foreach (var list in Draft.Lists)
             {
                 if (string.IsNullOrWhiteSpace(list.Name) || AllKeyShopClient.NormalizeList(list.Url) == null)
-                    errors.Add("Cada lista requiere un nombre y una URL pública de www.allkeyshop.com/blog/list/.");
+                    errors.Add(T("BadList"));
                 if (list.Margin < 0 || list.Margin > 1000 || list.AbsoluteMargin < 0 || list.AbsoluteMargin > 1000)
-                    errors.Add("Los márgenes deben estar entre 0 y 1000.");
+                    errors.Add(T("BadMargin"));
                 if (list.Interval != 0 && (list.Interval < 15 || list.Interval > 1440))
-                    errors.Add("El intervalo de cada lista debe ser 0 o estar entre 15 y 1440 minutos.");
+                    errors.Add(T("BadMinutes"));
             }
 
             return !errors.Any();

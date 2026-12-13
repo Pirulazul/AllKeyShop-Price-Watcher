@@ -1,3 +1,4 @@
+using static AllKeyShopPriceWatcher.Labels;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -23,31 +24,31 @@ namespace AllKeyShopPriceWatcher
             Content = new ScrollViewer { Content = layout, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
 
             var updateRow = new WrapPanel();
-            var find = new Button { Content = "Buscar actualizaciones", Padding = new Thickness(8, 4, 8, 4),
+            var find = new Button { Content = T("Check"), Padding = new Thickness(8, 4, 8, 4),
                 IsEnabled = updates != null };
-            var mode = new ComboBox { ItemsSource = new[] { "No detectar actualizaciones", "Detectar", "Detectar e instalar" },
+            var mode = new ComboBox { ItemsSource = new[] { T("Off"), T("Detect"), T("Install") },
                 MinWidth = 210, VerticalAlignment = VerticalAlignment.Center };
             mode.SetBinding(ComboBox.SelectedIndexProperty, Edit(nameof(Preferences.UpdateMode)));
             updateRow.Children.Add(find);
-            updateRow.Children.Add(new Label { Content = "Acción por defecto", Target = mode, Margin = new Thickness(8, 0, 0, 0) });
+            updateRow.Children.Add(new Label { Content = T("Action"), Target = mode, Margin = new Thickness(8, 0, 0, 0) });
             updateRow.Children.Add(mode);
             layout.Children.Add(updateRow);
-            var installed = "Versión instalada " + PluginUpdates.Installed.ToString(3);
+            var installed = Format("Installed", PluginUpdates.Installed.ToString(3));
             var updateStatus = new TextBlock { Text = installed, Margin = new Thickness(0, 4, 0, 12), TextWrapping = TextWrapping.Wrap };
             layout.Children.Add(updateStatus);
             find.Click += async (_, __) =>
             {
                 find.IsEnabled = false;
-                updateStatus.Text = installed + " · Buscando…";
+                updateStatus.Text = installed + " · " + T("Checking");
                 try { updateStatus.Text = installed + " · " + await updates.Search(true); }
                 finally { find.IsEnabled = true; }
             };
 
-            layout.Children.Add(Check("Actualizar al iniciar Playnite", nameof(Preferences.Startup)));
-            layout.Children.Add(Check("Activar notificaciones nativas", nameof(Preferences.Notify)));
+            layout.Children.Add(Check(T("Startup"), nameof(Preferences.Startup)));
+            layout.Children.Add(Check(T("Notify"), nameof(Preferences.Notify)));
 
-            layout.Children.Add(Check("Activar actualización periódica general", nameof(Preferences.UseGeneralInterval)));
-            layout.Children.Add(new TextBlock { Text = "Intervalo general (minutos)" });
+            layout.Children.Add(Check(T("Periodic"), nameof(Preferences.UseGeneralInterval)));
+            layout.Children.Add(new TextBlock { Text = T("Interval") });
             interval = new TextBox { Width = 90, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 3, 0, 12) };
             interval.SetBinding(TextBox.TextProperty, Edit(nameof(Preferences.Interval)));
             interval.SetBinding(IsEnabledProperty, nameof(Preferences.UseGeneralInterval));
@@ -55,19 +56,19 @@ namespace AllKeyShopPriceWatcher
 
             var actions = new WrapPanel { Margin = new Thickness(0, 0, 0, 6) };
             layout.Children.Add(actions);
-            actions.Children.Add(Button("Añadir lista", () =>
+            actions.Children.Add(Button(T("Add"), () =>
             {
                 var list = new WatchList();
                 this.preferences().Lists.Add(list);
                 lists.SelectedItem = list;
                 lists.ScrollIntoView(list);
             }));
-            actions.Children.Add(Button("Quitar lista", () =>
+            actions.Children.Add(Button(T("Remove"), () =>
             {
                 if (lists.SelectedItem is WatchList list) this.preferences().Lists.Remove(list);
             }));
-            actions.Children.Add(Button("Subir", () => Move(-1)));
-            actions.Children.Add(Button("Bajar", () => Move(1)));
+            actions.Children.Add(Button(T("Up"), () => Move(-1)));
+            actions.Children.Add(Button(T("Down"), () => Move(1)));
 
             lists = new DataGrid
             {
@@ -79,37 +80,37 @@ namespace AllKeyShopPriceWatcher
                 SelectionMode = DataGridSelectionMode.Single,
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Auto
             };
-            lists.Columns.Add(Column("Nombre", nameof(WatchList.Name), 130, true));
-            lists.Columns.Add(Column("URL pública", nameof(WatchList.Url), 260, true));
-            lists.Columns.Add(Toggle("Activa", nameof(WatchList.Enabled)));
-            lists.Columns.Add(Toggle("Ignorar en propiedad", nameof(WatchList.IgnoreOwned)));
-            lists.Columns.Add(Toggle("Avisos", nameof(WatchList.Notify)));
-            lists.Columns.Add(Column("Margen %", nameof(WatchList.Margin), 80, true));
-            lists.Columns.Add(Column("Margen €", nameof(WatchList.AbsoluteMargin), 80, true));
-            lists.Columns.Add(Column("Minutos", nameof(WatchList.Interval), 75, true));
+            lists.Columns.Add(Column(T("Name"), nameof(WatchList.Name), 130, true));
+            lists.Columns.Add(Column(T("Url"), nameof(WatchList.Url), 260, true));
+            lists.Columns.Add(Toggle(T("Active"), nameof(WatchList.Enabled)));
+            lists.Columns.Add(Toggle(T("Ignore"), nameof(WatchList.IgnoreOwned)));
+            lists.Columns.Add(Toggle(T("Alerts"), nameof(WatchList.Notify)));
+            lists.Columns.Add(Column(T("Margin"), nameof(WatchList.Margin), 80, true));
+            lists.Columns.Add(Column(T("Absolute"), nameof(WatchList.AbsoluteMargin), 80, true));
+            lists.Columns.Add(Column(T("Minutes"), nameof(WatchList.Interval), 75, true));
             lists.Columns.Add(new DataGridComboBoxColumn
             {
-                Header = "Vendedores",
+                Header = T("Sellers"),
                 ItemsSource = SellerOption.Options,
                 DisplayMemberPath = nameof(SellerOption.Label),
                 SelectedValuePath = nameof(SellerOption.Value),
                 SelectedValueBinding = Edit(nameof(WatchList.Sellers)),
-                Width = 135
+                Width = 175
             });
             lists.IsSynchronizedWithCurrentItem = false;
             layout.Children.Add(lists);
             var filters = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
             filters.DataContext = null;
-            filters.Children.Add(Choice("Comparar con", nameof(WatchList.AnnualLow),
-                new[] { new { Label = "Mejor histórico", Value = false }, new { Label = "Mejor 1 año", Value = true } }));
-            filters.Children.Add(Choice("Plataforma", nameof(WatchList.Platform), new[] {
+            filters.Children.Add(Choice(T("Compare"), nameof(WatchList.AnnualLow),
+                new[] { new { Label = T("Low"), Value = false }, new { Label = T("Annual"), Value = true } }));
+            filters.Children.Add(Choice(T("Platform"), nameof(WatchList.Platform), new[] {
                 "Todas", "Steam", "GOG", "Epic Games", "Windows", "Xbox/PC", "Xbox", "Ubisoft Connect", "Editor" }));
-            filters.Children.Add(Choice("Región", nameof(WatchList.Region), new[] {
+            filters.Children.Add(Choice(T("Region"), nameof(WatchList.Region), new[] {
                 "Todas", "Global + Europa", "Global", "Europa", "España", "ROW" }));
-            filters.Children.Add(Choice("Edición", nameof(WatchList.Edition), new[] {
+            filters.Children.Add(Choice(T("Edition"), nameof(WatchList.Edition), new[] {
                 "Todas", "Standard", "Deluxe", "Ultimate", "Early Access", "Uncut", "Bundle" }, true));
-            filters.Children.Add(Check("Incluir regalos", nameof(WatchList.IncludeGifts)));
-            layout.Children.Add(new TextBlock { Text = "Filtros de la lista seleccionada", FontWeight = FontWeights.SemiBold,
+            filters.Children.Add(Check(T("Gifts"), nameof(WatchList.IncludeGifts)));
+            layout.Children.Add(new TextBlock { Text = T("Filters"), FontWeight = FontWeights.SemiBold,
                 Margin = new Thickness(0, 12, 0, 0) });
             layout.Children.Add(filters);
             lists.SelectionChanged += (_, __) =>
@@ -120,14 +121,12 @@ namespace AllKeyShopPriceWatcher
             filters.IsEnabled = false;
             layout.Children.Add(new TextBlock
             {
-                Text = "Doble clic para editar. Las listas con intervalo 0 siguen la actualización periódica general. " +
-                    "Las listas con intervalo propio se actualizan con ese intervalo. Margen en euros 0 desactiva ese umbral. " +
-                    "Tarjeta con comisiones en EUR. Se excluyen cuentas. Puedes escribir otra edición. Los mínimos abarcan todas las variantes admitidas por los filtros y pueden tener otras comisiones.",
+                Text = T("EditHint") + " " + T("PriceHint"),
                 TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0)
             });
             var columnPanel = new StackPanel();
             var section = new Expander { Content = columnPanel, IsExpanded = false,
-                Header = "Columnas del panel", Margin = new Thickness(0, 16, 0, 6) };
+                Header = T("Columns"), Margin = new Thickness(0, 16, 0, 6) };
             layout.Children.Add(section);
             var columns = new DataGrid
             {
@@ -135,12 +134,12 @@ namespace AllKeyShopPriceWatcher
                 CanUserSortColumns = false, CanUserReorderColumns = false, MaxHeight = 290,
                 SelectionMode = DataGridSelectionMode.Single
             };
-            columns.Columns.Add(Toggle("Mostrar", nameof(ColumnPreference.Visible)));
-            columns.Columns.Add(Column("Columna", nameof(ColumnPreference.Label), 180));
+            columns.Columns.Add(Toggle(T("Show"), nameof(ColumnPreference.Visible)));
+            columns.Columns.Add(Column(T("Column"), nameof(ColumnPreference.Label), 180));
             columns.SetBinding(ItemsControl.ItemsSourceProperty, nameof(Preferences.Columns));
             var columnActions = new WrapPanel();
-            columnActions.Children.Add(Button("Subir columna", () => MoveColumn(columns, -1)));
-            columnActions.Children.Add(Button("Bajar columna", () => MoveColumn(columns, 1)));
+            columnActions.Children.Add(Button(T("ColumnUp"), () => MoveColumn(columns, -1)));
+            columnActions.Children.Add(Button(T("ColumnDown"), () => MoveColumn(columns, 1)));
             columnPanel.Children.Add(columnActions);
             columnPanel.Children.Add(columns);
             columnGrid = columns;
@@ -161,13 +160,24 @@ namespace AllKeyShopPriceWatcher
         {
             var panel = new StackPanel { Margin = new Thickness(0, 0, 12, 8) };
             panel.Children.Add(new TextBlock { Text = caption });
-            var box = new ComboBox { MinWidth = 138, ItemsSource = values, IsEditable = editable };
-            if (property == nameof(WatchList.AnnualLow))
+            var box = new ComboBox { MinWidth = 145, IsEditable = editable };
+            var binding = Edit(property);
+            if (editable)
             {
+                var editions = (string[])values;
+                box.ItemsSource = editions.Select(FilterLabel).ToArray();
+                binding.Converter = new EditionConverter(editions);
+                box.SetBinding(ComboBox.TextProperty, binding);
+            }
+            else
+            {
+                box.ItemsSource = values is string[] options
+                    ? options.Select(value => new { Value = value, Label = FilterLabel(value) }).ToArray()
+                    : values;
                 box.DisplayMemberPath = "Label";
                 box.SelectedValuePath = "Value";
+                box.SetBinding(ComboBox.SelectedValueProperty, binding);
             }
-            box.SetBinding(editable ? ComboBox.TextProperty : ComboBox.SelectedValueProperty, Edit(property));
             panel.Children.Add(box);
             return panel;
         }
@@ -220,7 +230,7 @@ namespace AllKeyShopPriceWatcher
             new DataGridTextColumn
             {
                 Header = label, Binding = edit ? Edit(path) : new Binding(path),
-                Width = width, IsReadOnly = !edit
+                Width = Math.Max(width, label.Length * 8 + 30), IsReadOnly = !edit
             };
 
         internal static Button Button(string label, Action click)
@@ -234,11 +244,11 @@ namespace AllKeyShopPriceWatcher
         {
             public SellerScope Value { get; set; }
             public string Label { get; set; }
-            public static readonly SellerOption[] Options =
+            public static SellerOption[] Options => new[]
             {
-                new SellerOption { Value = SellerScope.All, Label = "Todos" },
-                new SellerOption { Value = SellerScope.Official, Label = "Oficiales" },
-                new SellerOption { Value = SellerScope.Resellers, Label = "Revendedores" }
+                new SellerOption { Value = SellerScope.All, Label = T("AllSellers") },
+                new SellerOption { Value = SellerScope.Official, Label = T("Official") },
+                new SellerOption { Value = SellerScope.Resellers, Label = T("Resellers") }
             };
         }
     }
@@ -260,8 +270,8 @@ namespace AllKeyShopPriceWatcher
             var low = list.AnnualLow ? annual : history;
             AnnualAmount = annual?.Amount;
             Variant = current?.Description ?? "—";
-            Reference = list.AnnualLow ? "Mejor 1 año" : "Mejor histórico";
-            ReferenceDetails = Reference + " · " + (low?.Description ?? "Sin observaciones") +
+            Reference = list.AnnualLow ? T("Annual") : T("Low");
+            ReferenceDetails = Reference + " · " + (low?.Description ?? T("NoPoints")) +
                 " · " + (low?.Merchant ?? "—") + " · " + (low?.Date.ToLocalTime().ToString("g") ?? "—");
             OfficialAmount = prices?.Current(list, true)?.Amount;
             CurrentAmount = current?.Amount;
@@ -280,11 +290,11 @@ namespace AllKeyShopPriceWatcher
             Merchant = current?.Merchant ?? "—";
             PublishedAmount = game.PublishedPrice;
             Published = Money(game.PublishedPrice);
-            var provisional = game.PublishedPrice.HasValue ? "Lista: " + Published + " · " : "";
-            Status = Excluded ? "En propiedad · ignorado" : Interesting ? (fresh ? "En el margen" : "En el margen · caché") :
-                game.Id == null ? "Sin identificador" : prices == null ? provisional + (stale ? "En caché" : "Pendiente") :
-                changed ? provisional + "Por verificar" : !fresh ? provisional + "En caché" : current == null && low == null ? "Sin datos publicados" :
-                current == null ? "Sin oferta compatible" : low == null ? "Sin mínimo" : "";
+            var provisional = game.PublishedPrice.HasValue ? Format("ListPrice", Published) + " · " : "";
+            Status = Excluded ? T("Owned") : Interesting ? (fresh ? T("InRange") : T("InRange") + " · " + T("Cache")) :
+                game.Id == null ? T("NoId") : prices == null ? provisional + (stale ? T("Cache") : T("Pending")) :
+                changed ? provisional + T("Unverified") : !fresh ? provisional + T("Cache") : current == null && low == null ? T("NoData") :
+                current == null ? T("NoOffer") : low == null ? T("NoLow") : "";
         }
 
         internal Guid ListId { get; }
@@ -325,7 +335,7 @@ namespace AllKeyShopPriceWatcher
             internal ColumnDefinition(string id, string label, string path, int width, string sort = null, bool visible = true)
             {
                 Id = id;
-                Label = label;
+                labelKey = label;
                 Path = path;
                 Width = width;
                 Sort = sort ?? path;
@@ -333,7 +343,8 @@ namespace AllKeyShopPriceWatcher
             }
 
             internal string Id { get; }
-            internal string Label { get; }
+            private readonly string labelKey;
+            internal string Label => T(labelKey);
             internal string Path { get; }
             internal int Width { get; }
             internal string Sort { get; }
@@ -342,21 +353,21 @@ namespace AllKeyShopPriceWatcher
 
         private static readonly ColumnDefinition[] Definitions =
         {
-            new ColumnDefinition("game", "Nombre del juego", nameof(WatchRow.Name), 245),
-            new ColumnDefinition("official", "Precio oficial", nameof(WatchRow.Official), 100, nameof(WatchRow.OfficialAmount)),
-            new ColumnDefinition("current", "Tarjeta", nameof(WatchRow.Current), 130, nameof(WatchRow.CurrentAmount)),
-            new ColumnDefinition("low", "Mejor histórico", nameof(WatchRow.Low), 115, nameof(WatchRow.LowAmount)),
-            new ColumnDefinition("annual", "Mejor 1 año", nameof(WatchRow.Annual), 105, nameof(WatchRow.AnnualAmount)),
-            new ColumnDefinition("distance", "Sobre mínimo", nameof(WatchRow.Distance), 110, nameof(WatchRow.Difference)),
-            new ColumnDefinition("variant", "Oferta", nameof(WatchRow.Variant), 225),
-            new ColumnDefinition("reference", "Comparar con", nameof(WatchRow.Reference), 125, visible: false),
-            new ColumnDefinition("discount", "Descuento", nameof(WatchRow.Discount), 95, nameof(WatchRow.SavingsRate)),
-            new ColumnDefinition("merchant", "Tienda", nameof(WatchRow.Merchant), 140),
-            new ColumnDefinition("observed", "Última observación", nameof(WatchRow.Observed), 140),
-            new ColumnDefinition("low-date", "Fecha referencia", nameof(WatchRow.HistoricalDate), 140),
-            new ColumnDefinition("status", "Estado", nameof(WatchRow.Status), 215),
-            new ColumnDefinition("list", "Lista", nameof(WatchRow.ListName), 140, visible: false),
-            new ColumnDefinition("published", "Publicado en lista", nameof(WatchRow.Published), 135, nameof(WatchRow.PublishedAmount), visible: false)
+            new ColumnDefinition("game", "Title", nameof(WatchRow.Name), 245),
+            new ColumnDefinition("official", "StorePrice", nameof(WatchRow.Official), 100, nameof(WatchRow.OfficialAmount)),
+            new ColumnDefinition("current", "Card", nameof(WatchRow.Current), 130, nameof(WatchRow.CurrentAmount)),
+            new ColumnDefinition("low", "Low", nameof(WatchRow.Low), 115, nameof(WatchRow.LowAmount)),
+            new ColumnDefinition("annual", "Annual", nameof(WatchRow.Annual), 105, nameof(WatchRow.AnnualAmount)),
+            new ColumnDefinition("distance", "AboveLow", nameof(WatchRow.Distance), 110, nameof(WatchRow.Difference)),
+            new ColumnDefinition("variant", "Offer", nameof(WatchRow.Variant), 225),
+            new ColumnDefinition("reference", "Compare", nameof(WatchRow.Reference), 125, visible: false),
+            new ColumnDefinition("discount", "Discount", nameof(WatchRow.Discount), 95, nameof(WatchRow.SavingsRate)),
+            new ColumnDefinition("merchant", "Shop", nameof(WatchRow.Merchant), 140),
+            new ColumnDefinition("observed", "Observed", nameof(WatchRow.Observed), 140),
+            new ColumnDefinition("low-date", "LowDate", nameof(WatchRow.HistoricalDate), 140),
+            new ColumnDefinition("status", "Status", nameof(WatchRow.Status), 215),
+            new ColumnDefinition("list", "List", nameof(WatchRow.ListName), 140, visible: false),
+            new ColumnDefinition("published", "Published", nameof(WatchRow.Published), 135, nameof(WatchRow.PublishedAmount), visible: false)
         };
 
         internal static string ColumnLabel(string id) => Definitions.FirstOrDefault(column => column.Id == id)?.Label;
@@ -383,8 +394,8 @@ namespace AllKeyShopPriceWatcher
 
         private readonly ComboBox selector = new ComboBox { MinWidth = 160, DisplayMemberPath = "Name", SelectedValuePath = "Id" };
         private readonly TextBox search = new TextBox { MinWidth = 175 };
-        private readonly CheckBox offers = new CheckBox { Content = "Solo ofertas" };
-        private readonly CheckBox excluded = new CheckBox { Content = "Mostrar juegos ignorados", IsChecked = true };
+        private readonly CheckBox offers = new CheckBox { Content = T("DealsOnly") };
+        private readonly CheckBox excluded = new CheckBox { Content = T("Ignored"), IsChecked = true };
         private readonly TextBlock status = new TextBlock { TextWrapping = TextWrapping.Wrap };
         private readonly TextBlock count = new TextBlock { Margin = new Thickness(0, 0, 0, 6) };
         private readonly DataGrid grid;
@@ -412,7 +423,7 @@ namespace AllKeyShopPriceWatcher
             controls.Children.Add(selector);
             var searchLabel = new TextBlock
             {
-                Text = "Buscar juego", Margin = new Thickness(12, 0, 6, 0),
+                Text = T("Search"), Margin = new Thickness(12, 0, 6, 0),
                 VerticalAlignment = VerticalAlignment.Center
             };
             controls.Children.Add(searchLabel);
@@ -427,8 +438,8 @@ namespace AllKeyShopPriceWatcher
 
             var actions = new WrapPanel();
             header.Children.Add(actions);
-            refresh = SettingsView.Button("Actualizar", () => _ = plugin.RefreshAsync(Selected, true));
-            open = SettingsView.Button("Abrir en AllKeyShop", () => OpenSelected(plugin));
+            refresh = SettingsView.Button(T("Refresh"), () => _ = plugin.RefreshAsync(Selected, true));
+            open = SettingsView.Button(T("Open"), () => OpenSelected(plugin));
             actions.Children.Add(refresh);
             actions.Children.Add(open);
             foreach (var label in new[] { title, searchLabel, status, count })
@@ -462,7 +473,7 @@ namespace AllKeyShopPriceWatcher
             var selected = Selected;
             updating = true;
             SetColumns(columns);
-            selector.ItemsSource = new[] { new WatchList { Id = Guid.Empty, Name = "Todas las listas" } }.Concat(lists).ToList();
+            selector.ItemsSource = new[] { new WatchList { Id = Guid.Empty, Name = T("AllLists") } }.Concat(lists).ToList();
             selector.SelectedValue = selected.HasValue && lists.Any(l => l.Id == selected) ? selected.Value : Guid.Empty;
             rows = nextRows;
             status.Text = message;
@@ -486,7 +497,7 @@ namespace AllKeyShopPriceWatcher
                 if (view.SortDescriptions.Count == 0)
                     view.SortDescriptions.Add(new SortDescription(column.SortMemberPath, column.SortDirection.Value));
             }
-            count.Text = visible.Count + " juegos · Tarjeta en EUR · Los mínimos agrupan las variantes admitidas y pueden incluir otras comisiones.";
+            count.Text = Format("Count", visible.Count);
         }
 
         private void OpenSelected(PriceWatcher plugin)
@@ -520,7 +531,7 @@ namespace AllKeyShopPriceWatcher
                     column.Header = new TextBlock
                     {
                         Text = definition.Label,
-                        ToolTip = "Porcentaje ahorrado respecto al precio oficial. De 50 € a 30 €, ahorras un 40 %."
+                        ToolTip = T("SavingsTip")
                     };
                 grid.Columns.Add(column);
             }

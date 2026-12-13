@@ -24,7 +24,8 @@ namespace AllKeyShopPriceWatcher
     public sealed class PricePoint
     {
         [Newtonsoft.Json.JsonIgnore]
-        public string Description => $"{Platform} · {Region} · {Edition}" + (Gift ? " · Regalo" : "");
+        public string Description => string.Join(" · ", Labels.FilterLabel(Platform), Labels.FilterLabel(Region),
+            Labels.FilterLabel(Edition)) + (Gift ? " · " + Labels.T("Gift") : "");
         public string Platform { get; set; }
         public string Region { get; set; }
         public string Edition { get; set; }
@@ -60,7 +61,7 @@ namespace AllKeyShopPriceWatcher
                 Timeout = TimeSpan.FromSeconds(25),
                 MaxResponseContentBufferSize = 32 * 1024 * 1024
             };
-            http.DefaultRequestHeaders.UserAgent.ParseAdd("Playnite-AllKeyShop-Price-Watcher/0.2.1");
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("Playnite-AllKeyShop-Price-Watcher/0.2.2");
         }
 
         public static string NormalizeList(string value)

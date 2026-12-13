@@ -7,6 +7,8 @@
     <UseWPF>true</UseWPF>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../Labels.cs" />
+    <None Include="../Localization/*.xaml" Link="Localization/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../AllKeyShopClient.cs" />
     <Compile Include="../OfferCatalog.cs" />
     <Compile Include="../PluginUpdates.cs" />

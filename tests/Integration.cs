@@ -18,7 +18,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Threading;
 
-internal static class Integration
+internal static partial class Integration
 {
     internal static void Run(string packageAssembly = null)
     {

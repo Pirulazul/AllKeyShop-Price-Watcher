@@ -1,8 +1,10 @@
-# AllKeyShop Price Watcher 0.2.1
+# AllKeyShop Price Watcher 0.2.2
 
 Complemento GenericPlugin en C# y WPF para Playnite en modo Escritorio. Monitoriza listas públicas de AllKeyShop y avisa cuando un precio observado se acerca al mínimo observado de la serie o del último año.
 
 ## Instalar
+
+**Si usas la 0.2.0 o la 0.2.1, abre manualmente el paquete de la 0.2.2.** El verificador de esas versiones solo acepta archivos en la raíz y rechaza la nueva carpeta `Localization`. Desde la 0.2.2, el actualizador admite también los diccionarios de idioma.
 
 1. Abre el archivo `.pext` de `dist` con Playnite. También puedes arrastrarlo a la ventana de Playnite en modo Escritorio. Confirma la instalación y reinicia cuando Playnite lo solicite.
 2. En **Complementos → Configuración de extensiones → Genéricas → AllKeyShop Price Watcher**, añade la URL de tu lista pública de AllKeyShop.
@@ -25,6 +27,12 @@ Selecciona una fila de la configuración para ajustar sus filtros. Se incluyen r
 - Si falta un precio o el mínimo, el juego sigue visible y se omite su alerta. Un fallo de consulta conserva el último resultado disponible y lo marca como caché. Los avisos se reactivan cuando un precio confirmado sale del margen y vuelve a entrar, o cuando mejora un precio ya avisado. Entre listas, un mismo producto al mismo precio se avisa una sola vez mientras la oferta siga registrada. Si coinciden varios nuevos precios para un producto en una actualización, se muestra el menor candidato.
 - Al activar **Ignorar en propiedad** se comparan títulos normalizados de la biblioteca de Playnite, sin distinción de plataforma. Alias y nombres de edición diferentes pueden requerir una coincidencia manual. Los juegos ignorados siguen disponibles en el panel y se pueden ocultar.
 - Las listas públicas deben tener el formato `https://www.allkeyshop.com/blog/list/usuario/id/`. Una lectura incompleta conserva la última lista válida.
+
+## Idiomas
+
+La interfaz sigue el idioma de Playnite. Incluye español, inglés, alemán, francés, italiano, portugués de Brasil y portugués de Portugal. El idioma de respaldo es inglés. Si cambias de idioma, reinicia Playnite para que se vuelvan a cargar los recursos. Se mantienen los nombres de tus listas, las ediciones personalizadas, los filtros, el orden de las columnas y los importes en EUR. Los nombres de productos y tiendas proceden de AllKeyShop.
+
+Para añadir un idioma, copia `Localization/en_US.xaml` con el código de idioma de Playnite, por ejemplo `nl_NL.xaml`. Traduce los valores y conserva las claves `LOCAKSWatcher` y los marcadores de formato. El empaquetado incluye los diccionarios de la carpeta. Añade el idioma y la etiqueta del botón de actualización a la prueba de idiomas.
 
 ## Consumo de red
 
@@ -60,6 +68,7 @@ La prueba de integración simula Playnite. La verificación con capturas locales
 ```powershell
 dotnet build tests/Smoke.csproj -c Release
 .\tests\bin\Release\net462\Smoke.exe --integration
+.\tests\bin\Release\net462\Smoke.exe --languages .\dist\AllKeyShopWatcher_0.2.2.pext
 .\tests\bin\Release\net462\Smoke.exe --samples '<carpeta de capturas>'
 .\tests\bin\Release\net462\Smoke.exe --live '<URL de tu lista pública>'
 ```

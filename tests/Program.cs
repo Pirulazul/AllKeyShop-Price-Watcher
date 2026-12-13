@@ -18,6 +18,12 @@ internal static class Program
     {
         try
         {
+            if (args.Length == 2 && args[0] == "--languages")
+            {
+                Integration.CheckLanguages(args[1]);
+                return 0;
+            }
+            Integration.LoadLanguage("es_ES");
             if (args.Length == 2 && args[0] == "--samples")
             {
                 Samples(args[1]);
