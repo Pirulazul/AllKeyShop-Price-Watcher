@@ -17,7 +17,7 @@ $stage = Join-Path $root ('obj\Package-' + [guid]::NewGuid().ToString('N'))
 $toolboxOutput = Join-Path $root 'obj\ToolboxOutput'
 $dist = Join-Path $root 'dist'
 New-Item -ItemType Directory -Force $stage, $toolboxOutput, $dist | Out-Null
-foreach ($file in 'AllKeyShopPriceWatcher.dll', 'extension.yaml') {
+foreach ($file in 'AllKeyShopPriceWatcher.dll', 'extension.yaml', 'icon.png') {
     Copy-Item -LiteralPath (Join-Path $build $file) -Destination $stage -Force
 }
 foreach ($file in 'LICENSE', 'THIRD-PARTY-NOTICES.md') {

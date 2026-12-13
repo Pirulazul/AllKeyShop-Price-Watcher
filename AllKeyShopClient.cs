@@ -61,7 +61,7 @@ namespace AllKeyShopPriceWatcher
                 Timeout = TimeSpan.FromSeconds(25),
                 MaxResponseContentBufferSize = 32 * 1024 * 1024
             };
-            http.DefaultRequestHeaders.UserAgent.ParseAdd("Playnite-AllKeyShop-Price-Watcher/0.2.2");
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("Playnite-AllKeyShop-Price-Watcher/0.2.3");
         }
 
         public static string NormalizeList(string value)

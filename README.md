@@ -1,10 +1,10 @@
-# AllKeyShop Price Watcher 0.2.2
+# AllKeyShop Price Watcher 0.2.3
 
 Complemento GenericPlugin en C# y WPF para Playnite en modo Escritorio. Monitoriza listas públicas de AllKeyShop y avisa cuando un precio observado se acerca al mínimo observado de la serie o del último año.
 
 ## Instalar
 
-**Si usas la 0.2.0 o la 0.2.1, abre manualmente el paquete de la 0.2.2.** El verificador de esas versiones solo acepta archivos en la raíz y rechaza la nueva carpeta `Localization`. Desde la 0.2.2, el actualizador admite también los diccionarios de idioma.
+**Si usas la 0.2.0 o la 0.2.1, abre manualmente el paquete de la versión actual.** El verificador de esas versiones solo acepta archivos en la raíz y rechaza la carpeta `Localization`. Desde la 0.2.2, el actualizador admite también los diccionarios de idioma.
 
 1. Abre el archivo `.pext` de `dist` con Playnite. También puedes arrastrarlo a la ventana de Playnite en modo Escritorio. Confirma la instalación y reinicia cuando Playnite lo solicite.
 2. En **Complementos → Configuración de extensiones → Genéricas → AllKeyShop Price Watcher**, añade la URL de tu lista pública de AllKeyShop.
@@ -68,7 +68,7 @@ La prueba de integración simula Playnite. La verificación con capturas locales
 ```powershell
 dotnet build tests/Smoke.csproj -c Release
 .\tests\bin\Release\net462\Smoke.exe --integration
-.\tests\bin\Release\net462\Smoke.exe --languages .\dist\AllKeyShopWatcher_0.2.2.pext
+.\tests\bin\Release\net462\Smoke.exe --languages .\dist\AllKeyShopWatcher_0.2.3.pext
 .\tests\bin\Release\net462\Smoke.exe --samples '<carpeta de capturas>'
 .\tests\bin\Release\net462\Smoke.exe --live '<URL de tu lista pública>'
 ```
