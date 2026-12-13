@@ -1,4 +1,4 @@
-# AllKeyShop Price Watcher 0.2.0
+# AllKeyShop Price Watcher 0.2.1
 
 Complemento GenericPlugin en C# y WPF para Playnite en modo Escritorio. Monitoriza listas públicas de AllKeyShop y avisa cuando un precio observado se acerca al mínimo observado de la serie o del último año.
 
@@ -24,8 +24,17 @@ Selecciona una fila de la configuración para ajustar sus filtros. Se incluyen r
 - Los mínimos incluyen las variantes permitidas por los filtros. Pueden corresponder a otra edición, región o plataforma si se han admitido varias. La serie histórica carece de una marca explícita de cuenta y de un desglose fiable de comisiones. Se descartan las regiones de cuenta identificables. La cobertura puede ser parcial.
 - Si falta un precio o el mínimo, el juego sigue visible y se omite su alerta. Un fallo de consulta conserva el último resultado disponible y lo marca como caché. Los avisos se reactivan cuando un precio confirmado sale del margen y vuelve a entrar, o cuando mejora un precio ya avisado. Entre listas, un mismo producto al mismo precio se avisa una sola vez mientras la oferta siga registrada. Si coinciden varios nuevos precios para un producto en una actualización, se muestra el menor candidato.
 - Al activar **Ignorar en propiedad** se comparan títulos normalizados de la biblioteca de Playnite, sin distinción de plataforma. Alias y nombres de edición diferentes pueden requerir una coincidencia manual. Los juegos ignorados siguen disponibles en el panel y se pueden ocultar.
-- La caché y el estado de avisos se guardan en la carpeta de datos de extensiones de Playnite. Las consultas de precios comparten resultado por ID de catálogo y EUR. Los filtros de vendedor se aplican localmente y cada lista evalúa su propio margen. La actualización automática reutiliza consultas recientes durante 15 minutos. La manual vuelve a consultar y comparte las descargas durante la misma ejecución.
-- Se admiten URLs públicas con el formato `https://www.allkeyshop.com/blog/list/usuario/id/`. Los datos se consultan sin sesión. Las listas privadas, ClaveCD y variantes localizadas requieren validación aparte. Si el servicio devuelve HTTP 403 o 429 al pedir precios, el resto de consultas de precios de esa pasada se pospone. También se pausa la pasada tras tres fallos de conexión seguidos. Ante un cambio de HTML, una paginación incompleta conserva la última lista válida.
+- Las listas públicas deben tener el formato `https://www.allkeyshop.com/blog/list/usuario/id/`. Una lectura incompleta conserva la última lista válida.
+
+## Consumo de red
+
+La actualización descarga cada lista una vez por URL y reutiliza sus páginas durante diez minutos. **Publicado en lista** recoge el precio orientativo sin filtros. Si faltan detalles o hay un cambio pendiente, **Estado** también muestra ese importe cuando está disponible. **Tarjeta** conserva la última oferta comprobada. El complemento nunca envía alertas basadas únicamente en el importe de la lista.
+
+Todas las listas comparten un máximo de cuatro juegos con consultas de detalle por hora, incluso al pulsar **Actualizar** o reiniciar. Los cambios de precio tienen prioridad. La ficha y el histórico se renuevan por turnos al cabo de 72 horas. Un cambio en lista puede adelantar la ficha sin volver a descargar el histórico. También se renueva un mínimo anual que sale de su ventana. Las variaciones de una oferta filtrada que no alteren el precio general pueden tardar en detectarse.
+
+Con 54 juegos en dos páginas, una pasada sin cambios y con la caché al día necesita dos peticiones. La primera pasada en frío necesita como máximo diez. Con intervalos de una hora, completar los 54 juegos requiere al menos 14 pasadas. Los datos se guardan en la carpeta de la extensión. Se conserva la caché de la versión 0.2.0.
+
+Las peticiones a AllKeyShop se espacian dos segundos. Ante un fallo de conexión o una respuesta HTTP de error, se suspenden las consultas durante 30 minutos, con espera progresiva hasta ocho horas y respetando una espera mayor indicada por el servidor. El panel indica cuándo termina la pausa. El siguiente intento se realiza al actualizar manualmente o cuando corresponda según la programación.
 
 ## Actualizar el complemento
 

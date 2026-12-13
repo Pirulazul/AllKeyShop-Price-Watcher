@@ -19,7 +19,8 @@ namespace AllKeyShopPriceWatcher
     public sealed class PriceWatcher : GenericPlugin
     {
         private static readonly ILogger Log = LogManager.GetLogger();
-        private static readonly TimeSpan CacheAge = TimeSpan.FromMinutes(15);
+        private static readonly TimeSpan ListAge = TimeSpan.FromMinutes(10);
+        private readonly Func<DateTime> utcNow;
         private readonly WatchSettings settings;
         private readonly PluginUpdates updates;
         private readonly AllKeyShopClient client;
@@ -40,9 +41,10 @@ namespace AllKeyShopPriceWatcher
 
         public PriceWatcher(IPlayniteAPI api) : this(api, new AllKeyShopClient()) { }
 
-        internal PriceWatcher(IPlayniteAPI api, AllKeyShopClient client) : base(api)
+        internal PriceWatcher(IPlayniteAPI api, AllKeyShopClient client, Func<DateTime> clock = null) : base(api)
         {
             this.client = client;
+            utcNow = clock ?? (() => DateTime.UtcNow);
             Properties = new GenericPluginProperties { HasSettings = true };
             statePath = Path.Combine(GetPluginUserDataPath(), "watch-state.json");
             Preferences preferences = null;
@@ -145,7 +147,7 @@ namespace AllKeyShopPriceWatcher
         {
             if (busy || shutdown.IsCancellationRequested) return;
             var preferences = settings.Current;
-            var now = DateTime.UtcNow;
+            var now = utcNow();
             var lists = preferences.Lists.Where(l => (!selected.HasValue || selected == l.Id) &&
                 (manual ? selected.HasValue || l.Enabled : l.Enabled &&
                     (atStartup || ((l.Interval != 0 || preferences.UseGeneralInterval) &&
@@ -153,110 +155,134 @@ namespace AllKeyShopPriceWatcher
                 .ToList();
             if (lists.Count == 0) return;
 
+            if (state.RetryAfter > now)
+            {
+                if (manual || atStartup)
+                {
+                    status = PauseMessage();
+                    Render();
+                }
+                return;
+            }
             busy = true;
             status = "Actualizando…";
             Render();
             var token = shutdown.Token;
-            var fetchedLists = new Dictionary<string, Task<List<WishlistGame>>>(StringComparer.OrdinalIgnoreCase);
-            var fetchedPrices = new Dictionary<string, GamePrices>();
+            var snapshots = new Dictionary<string, ListSnapshot>(StringComparer.OrdinalIgnoreCase);
+            var ready = new List<WatchList>();
+            var jobs = new Dictionary<string, WishlistGame>();
+            int pagesRead = 0, checkedGames = 0, pending = 0;
             var candidates = new List<Deal>();
             var oldAlerts = state.Alerts;
             var nextAlerts = oldAlerts.ToDictionary(p => p.Key, p => new Dictionary<string, decimal>(p.Value));
             var notified = new HashSet<string>(oldAlerts.Where(p => preferences.Notify &&
                 preferences.Lists.Any(l => l.Id == p.Key && l.Enabled && l.Notify))
                 .SelectMany(a => a.Value.Select(p => OfferRules.PriceIdentity(p.Key, p.Value))));
-            bool throttled = false;
-            int connectionFailures = 0;
             try
             {
                 var owned = OwnedTitles();
+                // Read all lists first so the first list cannot consume the entire detail budget.
                 foreach (var list in lists)
                 {
                     token.ThrowIfCancellationRequested();
-                    if (preferences != settings.Current) break;
+                    if (preferences != settings.Current || state.RetryAfter > utcNow()) break;
                     errors.Remove(list.Id);
                     var url = AllKeyShopClient.NormalizeList(list.Url);
                     try
                     {
                         if (url == null) throw new InvalidDataException("URL de lista inválida.");
-                        if (!fetchedLists.TryGetValue(url, out var fetching))
+                        if (!snapshots.TryGetValue(url, out var snapshot))
                         {
-                            fetching = client.WishlistAsync(url, token);
-                            fetchedLists.Add(url, fetching);
+                            snapshot = state.Lists.Values.Where(s => string.Equals(s.Url, url, StringComparison.OrdinalIgnoreCase))
+                                .OrderByDescending(s => s.Fetched).FirstOrDefault();
+                            if (snapshot == null || utcNow() - snapshot.Fetched >= ListAge)
+                            {
+                                var games = await client.WishlistAsync(url, token);
+                                if (preferences != settings.Current) break;
+                                snapshot = new ListSnapshot { Url = url, Games = games, Fetched = utcNow() };
+                                pagesRead++;
+                            }
+                            snapshots[url] = snapshot;
                         }
-
-                        var games = await fetching;
-                        if (preferences != settings.Current) break;
+                        state.Lists[list.Id] = snapshot;
+                        ready.Add(list);
                         unavailableLists.Remove(list.Id);
-                        state.Lists[list.Id] = new ListSnapshot { Url = url, Games = games, Fetched = DateTime.UtcNow };
-                        if (!nextAlerts.TryGetValue(list.Id, out var alerts))
-                            nextAlerts[list.Id] = alerts = new Dictionary<string, decimal>();
-                        var eligibleKeys = new HashSet<string>();
-                        int failures = 0;
-                        foreach (var game in games)
-                        {
-                            token.ThrowIfCancellationRequested();
-                            if (preferences != settings.Current) break;
-                            if (game.Id == null) { failures++; continue; }
-
-                            var key = OfferRules.AlertKey(list, game);
-                            var excluded = list.IgnoreOwned && owned.Contains(OfferRules.TitleKey(game.Name));
-                            if (list.Enabled && list.Notify && preferences.Notify && !excluded) eligibleKeys.Add(key);
-                            try
-                            {
-                                if (!fetchedPrices.TryGetValue(game.Id, out var prices))
-                                {
-                                    if (!throttled && (manual || unavailable.Contains(game.Id) ||
-                                        !state.Prices.TryGetValue(game.Id, out prices) ||
-                                        prices.Fetched.Date != DateTime.UtcNow.Date || DateTime.UtcNow - prices.Fetched >= CacheAge))
-                                    {
-                                        prices = await client.PricesAsync(game, token);
-                                        connectionFailures = 0;
-                                        state.Prices[game.Id] = prices;
-                                        await Task.Delay(150, token);
-                                    }
-                                    fetchedPrices[game.Id] = prices;
-                                }
-
-                                if (prices == null)
-                                {
-                                    unavailable.Add(game.Id);
-                                    failures++;
-                                    continue;
-                                }
-                                unavailable.Remove(game.Id);
-                                if (preferences == settings.Current && eligibleKeys.Contains(key))
-                                    Evaluate(list, game, prices, alerts, candidates);
-                            }
-                            catch (Exception exception) when (!token.IsCancellationRequested)
-                            {
-                                failures++;
-                                unavailable.Add(game.Id);
-                                if (exception is HttpRequestException || exception is TaskCanceledException)
-                                    connectionFailures++;
-                                else connectionFailures = 0;
-                                throttled |= IsThrottled(exception) || connectionFailures >= 3;
-                                fetchedPrices[game.Id] = null;
-                                Log.Warn(exception, "Could not refresh AllKeyShop product " + game.Id);
-                            }
-                        }
-
-                        if (preferences == settings.Current)
-                        {
-                            foreach (var key in alerts.Keys.Where(k => !eligibleKeys.Contains(k)).ToList()) alerts.Remove(key);
-                            if (failures > 0) errors[list.Id] = failures + " juegos con precios pendientes; se conserva la caché.";
-                        }
+                        foreach (var game in snapshot.Games.Where(g => g.Id != null))
+                            jobs[game.Id] = game;
                     }
                     catch (Exception exception) when (!token.IsCancellationRequested)
                     {
                         Log.Warn(exception, "Could not refresh AllKeyShop wishlist.");
-                        errors[list.Id] = "Error al leer la lista. " + exception.Message;
+                        errors[list.Id] = "No se pudo leer la lista. " + Describe(exception);
                         unavailableLists.Add(list.Id);
+                        PauseOnFailure(exception);
                     }
+                    due[list.Id] = utcNow().AddMinutes(Interval(list, preferences));
+                }
 
-                    if (preferences == settings.Current)
-                        due[list.Id] = DateTime.UtcNow.AddMinutes(Interval(list, preferences));
-                    Render();
+                if (preferences != settings.Current) return;
+                status = "Listas leídas. Comprobando ofertas…";
+                Render();
+                var queue = jobs.Values.Select(game =>
+                {
+                    state.Prices.TryGetValue(game.Id, out var cached);
+                    return new { Game = game, Cached = cached, Changed = cached?.Changed(game) == true };
+                }).Where(x => x.Changed || x.Cached == null || x.Cached.NeedsHistory(now) ||
+                    (!x.Cached.HasBaseline && now - x.Cached.Fetched >= TimeSpan.FromHours(1)) ||
+                    unavailable.Contains(x.Game.Id))
+                    .OrderByDescending(x => x.Changed && x.Game.PublishedPrice.HasValue)
+                    .ThenByDescending(x => x.Game.PublishedPrice.HasValue)
+                    .ThenBy(x => x.Cached?.Fetched ?? DateTime.MinValue).ToList();
+                pending = queue.Count;
+                foreach (var job in queue)
+                {
+                    token.ThrowIfCancellationRequested();
+                    if (preferences != settings.Current || !state.ReserveDetail(utcNow())) break;
+                    try
+                    {
+                        var reuse = job.Cached != null && !job.Cached.NeedsHistory(now) ? job.Cached : null;
+                        var prices = await client.PricesAsync(job.Game, token, reuse);
+                        prices.Fetched = utcNow();
+                        if (reuse == null) prices.HistoryFetched = prices.Fetched;
+                        state.Prices[job.Game.Id] = prices;
+                        unavailable.Remove(job.Game.Id);
+                        checkedGames++;
+                        pending--;
+                    }
+                    catch (Exception exception) when (!token.IsCancellationRequested)
+                    {
+                        unavailable.Add(job.Game.Id);
+                        Log.Warn(exception, "Could not refresh AllKeyShop product " + job.Game.Id);
+                        foreach (var list in ready.Where(l => state.Lists[l.Id].Games.Any(g => g.Id == job.Game.Id)))
+                            errors[list.Id] = "No se pudo comprobar " + job.Game.Name + ". " + Describe(exception);
+                        PauseOnFailure(exception);
+                    }
+                }
+                if (preferences != settings.Current)
+                {
+                    state.Save(statePath);
+                    return;
+                }
+                if (state.RetryAfter <= utcNow() && (pagesRead > 0 || checkedGames > 0))
+                    state.FailedRuns = 0;
+                foreach (var list in ready)
+                {
+                    if (state.RetryAfter > utcNow()) break;
+                    if (!nextAlerts.TryGetValue(list.Id, out var alerts))
+                        nextAlerts[list.Id] = alerts = new Dictionary<string, decimal>();
+                    var eligible = new HashSet<string>();
+                    foreach (var game in state.Lists[list.Id].Games)
+                    {
+                        if (game.Id == null || !list.Enabled || !list.Notify || !preferences.Notify ||
+                            (list.IgnoreOwned && owned.Contains(OfferRules.TitleKey(game.Name)))) continue;
+                        eligible.Add(OfferRules.AlertKey(list, game));
+                        // A published amount is a hint, never a verified card price.
+                        if (state.Prices.TryGetValue(game.Id, out var prices) && !unavailable.Contains(game.Id) &&
+                            !prices.Changed(game) && now - prices.Fetched < TimeSpan.FromMinutes(15) &&
+                            !prices.NeedsHistory(now))
+                            Evaluate(list, game, prices, alerts, candidates);
+                    }
+                    foreach (var key in alerts.Keys.Where(k => !eligible.Contains(k)).ToList()) alerts.Remove(key);
                 }
 
                 if (preferences == settings.Current)
@@ -277,7 +303,8 @@ namespace AllKeyShopPriceWatcher
                     {
                         Notify(deal);
                     }
-                    status = errors.Count == 0 ? "Actualización completada." : "Actualización con incidencias.";
+                    status = state.RetryAfter > utcNow() ? PauseMessage() :
+                        $"Listas descargadas: {pagesRead} · Ofertas comprobadas: {checkedGames} · Pendientes: {pending}";
                 }
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
@@ -297,8 +324,22 @@ namespace AllKeyShopPriceWatcher
             }
         }
 
-        private static bool IsThrottled(Exception exception) =>
-            exception is HttpRequestException && (exception.Message.Contains("429") || exception.Message.Contains("403"));
+        private void PauseOnFailure(Exception error)
+        {
+            if (error is HttpRequestException || error is TaskCanceledException)
+                state.Pause(utcNow(), utcNow() + client.RetryAfter);
+        }
+
+        private string PauseMessage() =>
+            $"Consultas en pausa hasta {state.RetryAfter.ToLocalTime():g}. Se conservan los datos guardados.";
+
+        private string Describe(Exception error)
+        {
+            if (client.Restricted) return "AllKeyShop ha limitado el acceso.";
+            if (error is TaskCanceledException) return "Se agotó el tiempo de espera.";
+            if (error is HttpRequestException) return "No se pudo conectar con AllKeyShop.";
+            return error.Message;
+        }
 
         private static void Evaluate(WatchList list, WishlistGame game, GamePrices prices,
             Dictionary<string, decimal> alerts, List<Deal> candidates)
@@ -350,7 +391,7 @@ namespace AllKeyShopPriceWatcher
                 {
                     var prices = game.Id != null && state.Prices.TryGetValue(game.Id, out var cached) ? cached : null;
                     rows.Add(new WatchRow(list, snapshot, game, prices, owned, Interval(list, settings.Current),
-                        unavailableLists.Contains(list.Id) ||
+                        state.RetryAfter > utcNow() || unavailableLists.Contains(list.Id) ||
                         (game.Id != null && unavailable.Contains(game.Id))));
                 }
             }

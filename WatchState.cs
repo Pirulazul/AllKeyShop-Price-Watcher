@@ -30,6 +30,26 @@ namespace AllKeyShopPriceWatcher
             return state;
         }
 
+        // Shared by automatic, startup and manual refreshes, including across restarts.
+        public List<DateTime> DetailRequests { get; set; } = new List<DateTime>();
+        public DateTime RetryAfter { get; set; }
+        public int FailedRuns { get; set; }
+
+        internal bool ReserveDetail(DateTime now)
+        {
+            DetailRequests.RemoveAll(t => t <= now.AddHours(-1));
+            if (DetailRequests.Count >= 4 || RetryAfter > now) return false;
+            DetailRequests.Add(now);
+            return true;
+        }
+
+        internal void Pause(DateTime now, DateTime? serverDeadline)
+        {
+            FailedRuns = Math.Min(5, FailedRuns + 1);
+            RetryAfter = now.AddMinutes(30 * (1 << (FailedRuns - 1)));
+            if (serverDeadline > RetryAfter) RetryAfter = serverDeadline.Value;
+        }
+
         public int PriceFormat { get; set; }
 
         internal void Save(string path)

@@ -12,6 +12,15 @@ namespace AllKeyShopPriceWatcher
     public sealed class GamePrices
     {
         public DateTime Fetched { get; set; }
+        public DateTime HistoryFetched { get; set; }
+        public decimal? PublishedAtFetch { get; set; }
+        public bool HasBaseline { get; set; }
+
+        internal bool Changed(WishlistGame game) => HasBaseline && PublishedAtFetch != game.PublishedPrice;
+        internal bool NeedsHistory(DateTime now) =>
+            (HistoryFetched == default ? Fetched : HistoryFetched) <= now.AddDays(-3) ||
+            Annual.Any(p => p.Date < now.Date.AddYears(-1));
+
         public List<PricePoint> Offers { get; set; } = new List<PricePoint>();
         public List<PricePoint> Lows { get; set; } = new List<PricePoint>();
         public List<PricePoint> Annual { get; set; } = new List<PricePoint>();
@@ -95,7 +104,7 @@ namespace AllKeyShopPriceWatcher
             return JObject.Parse(match.Groups[1].Value);
         }
 
-        internal static GamePrices ParsePrices(string html, string id, string json, DateTime now)
+        internal static GamePrices ParsePrices(string html, string id, string json, DateTime now, GamePrices previous = null)
         {
             var page = ReadPage(html, id);
             if (!(page["prices"] is JArray offers))
@@ -134,6 +143,14 @@ namespace AllKeyShopPriceWatcher
                 result.Offers.Add(point);
             }
 
+            if (previous != null)
+            {
+                result.HistoryFetched = previous.HistoryFetched == default ? previous.Fetched : previous.HistoryFetched;
+                result.Lows = previous.Lows;
+                result.Annual = previous.Annual;
+                return result;
+            }
+            result.HistoryFetched = now;
             var root = JObject.Parse(json);
             var official = (string)root["officialMerchants"];
             if (!(root["history"] is JArray history) || official == null ||

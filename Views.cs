@@ -268,16 +268,22 @@ namespace AllKeyShopPriceWatcher
             LowAmount = history?.Amount;
             Difference = low?.Amount > 0 ? (CurrentAmount - low.Amount) / low.Amount : null;
             SavingsRate = OfficialAmount > 0 ? (OfficialAmount - CurrentAmount) / OfficialAmount : null;
-            var fresh = !stale && prices != null && prices.Fetched >= snapshot.Fetched.AddMinutes(-15) &&
+            var changed = prices?.Changed(game) == true;
+            var fresh = !stale && !changed && prices != null && !prices.NeedsHistory(DateTime.UtcNow) &&
                 prices.Fetched >= DateTime.UtcNow.AddMinutes(-interval - 15);
-            Interesting = fresh && !Excluded && OfferRules.IsOffer(list, current, low);
+            var stillListed = !stale && !changed && prices?.HasBaseline == true &&
+                game.PublishedPrice.HasValue && current?.Amount == game.PublishedPrice &&
+                snapshot.Fetched >= DateTime.UtcNow.AddMinutes(-interval - 15) && !prices.NeedsHistory(DateTime.UtcNow);
+            Interesting = (fresh || stillListed) && !Excluded && OfferRules.IsOffer(list, current, low);
             Observed = current?.Date.ToLocalTime().ToString("g") ?? "—";
             HistoricalDate = low?.Date.ToLocalTime().ToString("g") ?? "—";
             Merchant = current?.Merchant ?? "—";
+            PublishedAmount = game.PublishedPrice;
             Published = Money(game.PublishedPrice);
-            Status = Excluded ? "En propiedad · ignorado" : Interesting ? "En el margen" :
-                game.Id == null ? "Sin identificador" : prices == null ? "Pendiente" :
-                !fresh ? "En caché" : current == null && low == null ? "Sin datos publicados" :
+            var provisional = game.PublishedPrice.HasValue ? "Lista: " + Published + " · " : "";
+            Status = Excluded ? "En propiedad · ignorado" : Interesting ? (fresh ? "En el margen" : "En el margen · caché") :
+                game.Id == null ? "Sin identificador" : prices == null ? provisional + (stale ? "En caché" : "Pendiente") :
+                changed ? provisional + "Por verificar" : !fresh ? provisional + "En caché" : current == null && low == null ? "Sin datos publicados" :
                 current == null ? "Sin oferta compatible" : low == null ? "Sin mínimo" : "";
         }
 
@@ -306,6 +312,7 @@ namespace AllKeyShopPriceWatcher
         public string Merchant { get; }
         public string Observed { get; }
         public string HistoricalDate { get; }
+        public decimal? PublishedAmount { get; }
         public string Published { get; }
         public string Status { get; }
         private static string Money(decimal? price) => price.HasValue ? price.Value.ToString("N2") + " €" : "—";
@@ -347,9 +354,9 @@ namespace AllKeyShopPriceWatcher
             new ColumnDefinition("merchant", "Tienda", nameof(WatchRow.Merchant), 140),
             new ColumnDefinition("observed", "Última observación", nameof(WatchRow.Observed), 140),
             new ColumnDefinition("low-date", "Fecha referencia", nameof(WatchRow.HistoricalDate), 140),
-            new ColumnDefinition("status", "Estado", nameof(WatchRow.Status), 155),
+            new ColumnDefinition("status", "Estado", nameof(WatchRow.Status), 215),
             new ColumnDefinition("list", "Lista", nameof(WatchRow.ListName), 140, visible: false),
-            new ColumnDefinition("published", "Publicado en lista", nameof(WatchRow.Published), 120, visible: false)
+            new ColumnDefinition("published", "Publicado en lista", nameof(WatchRow.Published), 135, nameof(WatchRow.PublishedAmount), visible: false)
         };
 
         internal static string ColumnLabel(string id) => Definitions.FirstOrDefault(column => column.Id == id)?.Label;

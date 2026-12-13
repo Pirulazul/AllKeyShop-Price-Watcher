@@ -162,7 +162,7 @@ internal static class Program
         var owned = new HashSet<string>();
         var discount = new WatchRow(list, snapshot, item, quote, owned, 60, false);
         quote.Fetched = DateTime.UtcNow;
-        quote.Annual.Add(new PricePoint { Amount = 29 });
+        quote.Annual.Add(new PricePoint { Amount = 29, Date = DateTime.UtcNow });
         list.AnnualLow = true;
         var annual = new WatchRow(list, snapshot, item, quote, owned, 60, false);
         Check(annual.Interesting && annual.LowAmount == 20 && annual.AnnualAmount == 29 &&

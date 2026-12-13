@@ -42,9 +42,14 @@ namespace AllKeyShopPriceWatcher
     {
         private static readonly Regex ListPath = new Regex(@"^/blog/list/([\w-]+)/([0-9]+)/?$", RegexOptions.IgnoreCase);
         private readonly HttpClient http;
+        private readonly bool pace;
+        private DateTime nextRequest;
+        internal TimeSpan? RetryAfter { get; private set; }
+        internal bool Restricted { get; private set; }
 
         public AllKeyShopClient(HttpMessageHandler handler = null)
         {
+            pace = handler == null;
             http = new HttpClient(handler ?? new HttpClientHandler
             {
                 AllowAutoRedirect = false,
@@ -55,7 +60,7 @@ namespace AllKeyShopPriceWatcher
                 Timeout = TimeSpan.FromSeconds(25),
                 MaxResponseContentBufferSize = 32 * 1024 * 1024
             };
-            http.DefaultRequestHeaders.UserAgent.ParseAdd("Playnite-AllKeyShop-Price-Watcher/0.2.0");
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("Playnite-AllKeyShop-Price-Watcher/0.2.1");
         }
 
         public static string NormalizeList(string value)
@@ -137,7 +142,7 @@ namespace AllKeyShopPriceWatcher
             throw new InvalidDataException("La paginación no terminó correctamente.");
         }
 
-        public async Task<GamePrices> PricesAsync(WishlistGame game, CancellationToken token)
+        public async Task<GamePrices> PricesAsync(WishlistGame game, CancellationToken token, GamePrices reuseHistory = null)
         {
             var id = game.Id;
             if (!Uri.TryCreate(game.Url, UriKind.Absolute, out var page) || !IsSite(page))
@@ -146,9 +151,11 @@ namespace AllKeyShopPriceWatcher
             var uri = new Uri("https://www.allkeyshop.com/api/price_history_api.php?normalised_name=" +
                 id + "&currency=EUR&database=allkeyshop.com&v2=1");
             var html = await DownloadAsync(page, token).ConfigureAwait(false);
-            await Task.Delay(150, token).ConfigureAwait(false);
-            var json = await DownloadAsync(uri, token).ConfigureAwait(false);
-            return ParsePrices(html, id, json, DateTime.UtcNow);
+            var json = reuseHistory == null ? await DownloadAsync(uri, token).ConfigureAwait(false) : null;
+            var prices = ParsePrices(html, id, json, DateTime.UtcNow, reuseHistory);
+            prices.HasBaseline = true;
+            prices.PublishedAtFetch = game.PublishedPrice;
+            return prices;
         }
 
         private static string TokenText(JToken token) => (token as JValue)?.ToString(CultureInfo.InvariantCulture);
@@ -163,8 +170,20 @@ namespace AllKeyShopPriceWatcher
 
         private async Task<string> DownloadAsync(Uri uri, CancellationToken token)
         {
+            // The watcher issues requests sequentially, including pagination.
+            var wait = nextRequest - DateTime.UtcNow;
+            if (pace && wait > TimeSpan.Zero) await Task.Delay(wait, token).ConfigureAwait(false);
+            RetryAfter = null;
+            Restricted = false;
             using (var response = await http.GetAsync(uri, token).ConfigureAwait(false))
             {
+                nextRequest = DateTime.UtcNow.AddSeconds(2);
+                Restricted = (int)response.StatusCode == 429 || (int)response.StatusCode == 403;
+                if (!response.IsSuccessStatusCode)
+                {
+                    var retry = response.Headers.RetryAfter;
+                    RetryAfter = retry?.Delta ?? (retry?.Date?.UtcDateTime - DateTime.UtcNow);
+                }
                 response.EnsureSuccessStatusCode();
                 return await response.Content.ReadAsStringAsync().ConfigureAwait(false);
             }
