@@ -18,11 +18,17 @@ namespace AllKeyShopPriceWatcher
         public decimal Margin { get; set; } = 10;
         public decimal AbsoluteMargin { get; set; }
         public int Interval { get; set; }
+        public string Platform { get; set; } = "Todas";
+        public string Region { get; set; } = "Todas";
+        public string Edition { get; set; } = "Todas";
+        public bool IncludeGifts { get; set; } = true;
+        public bool AnnualLow { get; set; }
         public SellerScope Sellers { get; set; }
     }
 
     public sealed class Preferences
     {
+        public int UpdateMode { get; set; } = 1;
         public bool Startup { get; set; } = true;
         public bool UseGeneralInterval { get; set; } = true;
         public bool Notify { get; set; } = true;

@@ -25,11 +25,16 @@ namespace AllKeyShopPriceWatcher
         internal static WatchState Load(string path)
         {
             if (!File.Exists(path)) return new WatchState();
-            return JsonConvert.DeserializeObject<WatchState>(File.ReadAllText(path)) ?? new WatchState();
+            var state = JsonConvert.DeserializeObject<WatchState>(File.ReadAllText(path)) ?? new WatchState();
+            if (state.PriceFormat != 2) state.Prices.Clear();
+            return state;
         }
+
+        public int PriceFormat { get; set; }
 
         internal void Save(string path)
         {
+            PriceFormat = 2;
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             var temporary = path + ".tmp";
             File.WriteAllText(temporary, JsonConvert.SerializeObject(this));
@@ -56,7 +61,7 @@ namespace AllKeyShopPriceWatcher
             return result.ToString();
         }
 
-        internal static string AlertKey(WatchList list, WishlistGame game) => game.Id + ":" + list.Sellers;
+        internal static string AlertKey(WatchList list, WishlistGame game) => string.Join(":", game.Id, list.Sellers, list.Platform, list.Region, list.Edition, list.IncludeGifts, list.AnnualLow);
 
         internal static string PriceIdentity(string key, decimal amount) =>
             key.Split(':')[0] + ":" + amount.ToString("G29", CultureInfo.InvariantCulture);

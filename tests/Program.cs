@@ -18,12 +18,33 @@ internal static class Program
     {
         try
         {
+            if (args.Length == 2 && args[0] == "--samples")
+            {
+                Samples(args[1]);
+                return 0;
+            }
             if (args.Length == 2 && args[0] == "--package")
             {
                 Integration.Run(args[1]);
                 return 0;
             }
-            if (args.Length == 1 && args[0] == "--integration") Integration.Run();
+            if (args.Length == 1 && args[0] == "--integration")
+            {
+                Integration.Run();
+                Controls();
+            }
+            else if (args.Length == 3 && args[0] == "--release")
+            {
+                var data = Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText(args[1]));
+                var version = PluginUpdates.Candidate(data, new Version(0, 1, 3, 0));
+                var asset = PluginUpdates.Asset(data, version);
+                var bytes = File.ReadAllBytes(args[2]);
+                PluginUpdates.Verify(bytes, asset, version, Guid.Parse("25a8fcb6-15ba-49bf-992b-306b129c1d57"));
+                Check(PluginUpdates.Candidate(data, PluginUpdates.Installed) == null, "Evita volver a una versión anterior");
+                bytes[0] ^= 1;
+                try { PluginUpdates.Verify(bytes, asset, version, Guid.Empty); throw new Exception("Hash aceptado"); }
+                catch (InvalidDataException) { Check(true, "Rechaza un paquete modificado"); }
+            }
             else if (args.Length == 2 && args[0] == "--live") Live(args[1]).GetAwaiter().GetResult();
             else if (args.Length == 2) Offline(args[0], args[1]).GetAwaiter().GetResult();
             else throw new ArgumentException("Uso: Smoke.exe --integration | --live URL | <directorio de capturas> URL | --package DLL");
@@ -36,7 +57,37 @@ internal static class Program
         }
     }
 
-    private static async Task Offline(string folder, string url)
+    private static void Samples(string folder)
+    {
+        var list = new WatchList();
+        var now = new DateTime(2026, 12, 13, 12, 0, 0, DateTimeKind.Utc);
+        foreach (var path in Directory.GetFiles(folder, "*.html"))
+        {
+            var id = Path.GetFileNameWithoutExtension(path);
+            var prices = AllKeyShopClient.ParsePrices(File.ReadAllText(path), id,
+                File.ReadAllText(Path.ChangeExtension(path, ".json")), now);
+            var card = prices.Current(list);
+            var low = prices.Low(list, false);
+            var year = prices.Low(list, true);
+            Console.WriteLine($"{id}: {card?.Amount} {card?.Description} | {low?.Amount} | {year?.Amount}");
+            Check(!prices.Offers.Any(p => p.Account) && (year == null || year.Amount >= low.Amount), "Selección " + id);
+            if (id == "698")
+            {
+                Check(card.Amount == 3.74m && low.Amount == 0.56m && year.Amount == 3.05m, "Wolfenstein");
+                var steam = new WatchList { Platform = "Steam", Region = "Global", Edition = "Standard" };
+                Check(prices.Low(steam, false).Amount == 3.08m, "Histórico de Steam Global Standard");
+            }
+            if (id == "155961")
+                Check(card.Gift && card.Amount == 7.51m && prices.Current(new WatchList { IncludeGifts = false }).Amount == 9.74m, "Regalos");
+            if (id == "31963")
+                Check(card.Amount == 7.97m && prices.Current(new WatchList { Platform = "Steam", Region = "Global",
+                    IncludeGifts = false }).Amount == 9.91m, "Plataforma");
+            if (id == "140268") Check(card == null && low == null, "Sin ofertas");
+            if (id == "159569") Check(card.Amount == 93.29m, "Marcadores vacíos");
+        }
+    }
+
+    private static void Controls()
     {
         var list = new WatchList();
         Check(!list.IgnoreOwned && list.Margin == 10, "Valores por defecto");
@@ -54,9 +105,29 @@ internal static class Program
         Check(OfferRules.PriceIdentity("698:All", 1.10m) == OfferRules.PriceIdentity("698:Resellers", 1.1m),
             "Identidad compartida entre filtros");
 
-        var ui = new SettingsView(() => new Preferences());
+        var options = new Preferences();
+        options.Lists.Add(list);
+        var ui = new SettingsView(() => options);
         ui.Bind();
         Check(ui.Content is ScrollViewer, "Construcción WPF de ajustes");
+        var panel = (StackPanel)((ScrollViewer)ui.Content).Content;
+        Check(!panel.Children.OfType<Expander>().Single().IsExpanded, "Columnas plegadas");
+        var pickers = panel.Children.OfType<WrapPanel>().SelectMany(p => p.Children.OfType<StackPanel>())
+            .SelectMany(p => p.Children.OfType<ComboBox>()).ToList();
+        var selector = pickers.First();
+        selector.Dispatcher.Invoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, new Action(() => { }));
+        var table = panel.Children.OfType<DataGrid>().First();
+        Check(options.UpdateMode == 1, "Detección de versiones por defecto");
+        Check(selector.DataContext == list && selector.SelectedIndex == 0, "Selección inicial de filtros");
+        selector.SelectedIndex = 1;
+        Check(list.AnnualLow, "Desplegable anual conectado a la lista");
+        options.Lists.Add(new WatchList { Platform = "Steam" });
+        table.SelectedIndex = 1;
+        Check(selector.SelectedIndex == 0 && list.AnnualLow && (string)pickers[1].SelectedValue == "Steam",
+            "Configuración independiente al cambiar de lista");
+        table.SelectedIndex = 0;
+        selector.SelectedIndex = 0;
+        Check(!list.AnnualLow && list.IncludeGifts, "Histórico y regalos");
         var watcher = new WatchView(null);
         var layout = new Preferences().Columns;
         watcher.Update(new List<WatchList> { list }, new List<WatchRow>(), "Prueba", false, layout);
@@ -73,31 +144,37 @@ internal static class Program
             "Los cuatro textos reaccionan a un tema claro");
         var columns = ((DockPanel)watcher.Content).Children.OfType<DataGrid>().Single().Columns
             .Select(c => c.Header is TextBlock heading ? heading.Text : (string)c.Header);
-        Check(columns.SequenceEqual(new[] { "Nombre del juego", "Precio oficial", "Precio en descuento",
-            "Mínimo histórico", "Descuento", "Tienda", "Última observación", "Fecha del mínimo", "Estado" }),
+        Check(columns.SequenceEqual(new[] { "Nombre del juego", "Precio oficial", "Tarjeta",
+            "Mejor histórico", "Mejor 1 año", "Sobre mínimo", "Oferta", "Descuento", "Tienda", "Última observación", "Fecha referencia", "Estado" }),
             "Orden de columnas");
-        layout.Move(6, 0);
+        layout.Move(layout.ToList().FindIndex(c => c.Id == "observed"), 0);
         layout.Single(c => c.Id == "low").Visible = false;
         layout.Single(c => c.Id == "list").Visible = true;
         watcher.Update(new List<WatchList> { list }, new List<WatchRow>(), "Prueba", false, layout);
-        Check(columns.First() == "Última observación" && columns.Contains("Lista") && !columns.Contains("Mínimo histórico"),
+        Check(columns.First() == "Última observación" && columns.Contains("Lista") && !columns.Contains("Mejor histórico"),
             "Orden y visibilidad personalizados");
-        var quote = new GamePrices
-        {
-            OfficialCurrent = new PricePoint { Amount = 50 },
-            ResellerCurrent = new PricePoint { Amount = 30 },
-            ResellerLow = new PricePoint { Amount = 20 }
-        };
+        var quote = new GamePrices();
+        quote.Offers.Add(new PricePoint { Amount = 50, Official = true });
+        quote.Offers.Add(new PricePoint { Amount = 30 });
+        quote.Lows.Add(new PricePoint { Amount = 20 });
         var snapshot = new ListSnapshot { Fetched = DateTime.UtcNow };
         var item = new WishlistGame { Id = "698", Name = "Demo" };
         var owned = new HashSet<string>();
         var discount = new WatchRow(list, snapshot, item, quote, owned, 60, false);
+        quote.Fetched = DateTime.UtcNow;
+        quote.Annual.Add(new PricePoint { Amount = 29 });
+        list.AnnualLow = true;
+        var annual = new WatchRow(list, snapshot, item, quote, owned, 60, false);
+        Check(annual.Interesting && annual.LowAmount == 20 && annual.AnnualAmount == 29 &&
+            annual.Difference == 1m / 29m, "El margen usa la referencia anual");
+        list.AnnualLow = false;
+        Check(!new WatchRow(list, snapshot, item, quote, owned, 60, false).Interesting, "El histórico cambia el resultado");
         Check(discount.SavingsRate == 0.40m && discount.Discount == "40 %",
             "Ahorro del 40 % al bajar de 50 € a 30 €");
-        quote.ResellerCurrent.Amount = 50;
+        quote.Offers[1].Amount = 50;
         Check(new WatchRow(list, snapshot, item, quote, owned, 60, false).SavingsRate == 0m,
             "Sin ahorro cuando ambos precios coinciden");
-        quote.OfficialCurrent = null;
+        quote.Offers.RemoveAt(0);
         Check(new WatchRow(list, snapshot, item, quote, owned, 60, false).Discount == "—",
             "Descuento sin precio de referencia");
 
@@ -117,21 +194,17 @@ internal static class Program
             if (Directory.Exists(temporary)) Directory.Delete(temporary);
         }
 
+    }
+
+    private static async Task Offline(string folder, string url)
+    {
+        Controls();
         using (var client = new AllKeyShopClient(new CaptureHandler(folder)))
         {
             var games = await client.WishlistAsync(url, CancellationToken.None);
             Check(games.Count == 52 && games.All(g => g.Id != null), "Paginación 50 + 2 e identificadores");
             Check(games.First().Id == "698", "ID de producto frente al ID de fila");
             Check(games.Any(g => g.PublishedPrice == null), "Precio ausente distinto de 0 EUR");
-            var prices = AllKeyShopClient.ParsePrices(File.ReadAllText(Path.Combine(folder, "698.json")),
-                new DateTime(2026, 12, 10, 0, 0, 0, DateTimeKind.Utc));
-            Check(prices.OfficialLow?.Amount == 3.99m && prices.ResellerLow?.Amount == 0.14m, "Mínimos por vendedor");
-            Check(prices.OfficialCurrent != null && prices.ResellerCurrent != null, "Precios recientes de ambas categorías");
-            var expired = AllKeyShopClient.ParsePrices(File.ReadAllText(Path.Combine(folder, "698.json")),
-                new DateTime(2027, 1, 1, 0, 0, 0, DateTimeKind.Utc));
-            Check(expired.Current(SellerScope.All) == null && expired.Low(SellerScope.All) != null, "Caducidad del precio observado");
-            var empty = AllKeyShopClient.ParsePrices(File.ReadAllText(Path.Combine(folder, "140268.json")), DateTime.UtcNow);
-            Check(empty.Current(SellerScope.All) == null && empty.Low(SellerScope.All) == null, "Respuesta válida sin precios");
         }
 
         using (var client = new AllKeyShopClient(new CaptureHandler(folder, true)))
@@ -156,21 +229,22 @@ internal static class Program
             {
                 try
                 {
-                    var quote = await client.PricesAsync(game.Id, CancellationToken.None);
-                    if (quote.Current(SellerScope.All) != null) recent++;
-                    if (quote.Low(SellerScope.All) != null) history++;
+                    var quote = await client.PricesAsync(game, CancellationToken.None);
+                    if (quote.Current(new WatchList()) != null) recent++;
+                    if (quote.Low(new WatchList(), false) != null) history++;
                 }
                 catch (Exception exception)
                 {
                     failures++;
-                    Console.WriteLine($"{game.Id} · {exception.GetType().Name} · {exception.Message}");
+                    Console.WriteLine($"{game.Id} · {exception.GetType().Name} · {exception.GetBaseException().Message}");
+                    if (failures >= 3) break;
                     if (exception is HttpRequestException && (exception.Message.Contains("403") || exception.Message.Contains("429"))) break;
                 }
 
                 await Task.Delay(150);
             }
 
-            Console.WriteLine($"{recent} con precio reciente · {history} con histórico · {failures} errores de consulta");
+            Console.WriteLine($"{recent} con precio de tarjeta · {history} con histórico · {failures} errores de consulta");
             Check(games.Count > 0 && recent > 0 && history > 0 && failures == 0, "Consulta real desde C#");
         }
     }

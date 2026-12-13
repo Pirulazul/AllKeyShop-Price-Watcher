@@ -1,6 +1,6 @@
-# AllKeyShop Price Watcher 0.1.5
+# AllKeyShop Price Watcher 0.2.0
 
-Complemento GenericPlugin en C# y WPF para Playnite en modo Escritorio. Monitoriza listas públicas de AllKeyShop y avisa cuando un precio observado se acerca al mínimo histórico publicado.
+Complemento GenericPlugin en C# y WPF para Playnite en modo Escritorio. Monitoriza listas públicas de AllKeyShop y avisa cuando un precio observado se acerca al mínimo observado de la serie o del último año.
 
 ## Instalar
 
@@ -12,17 +12,24 @@ Cada lista tiene su nombre, URL, activación, intervalo, avisos, margen porcentu
 
 Desmarca **Activar actualización periódica general** para pausar las listas con intervalo `0`. Las listas con intervalo propio siguen su programación. La comprobación al inicio tiene su propio interruptor y **Actualizar** sigue disponible en el panel. Al volver a activar la actualización periódica general se recupera el intervalo guardado.
 
-En **Columnas del panel**, marca **Mostrar** en las columnas que quieras ver y usa **Subir columna** y **Bajar columna** para ordenarlas. Playnite guarda la disposición para todas las vistas del panel. **Lista** y **Publicado en lista** están ocultas inicialmente y se pueden mostrar desde aquí.
+Despliega **Columnas del panel** y marca **Mostrar** en las columnas que quieras ver y usa **Subir columna** y **Bajar columna** para ordenarlas. Playnite guarda la disposición para todas las vistas del panel. **Lista** y **Publicado en lista** están ocultas inicialmente y se pueden mostrar desde aquí.
 
 ## Qué se compara
 
-- El **precio en descuento** es el menor importe con descuento registrado en la observación más reciente de cada combinación de tienda, edición y región que admite la lista, con antigüedad máxima de siete días en el momento de la consulta. El **precio oficial** es el menor importe reciente de una tienda oficial. **Descuento** muestra el porcentaje ahorrado, calculado como `(precio oficial − precio en descuento) ÷ precio oficial`. Por ejemplo, bajar de 50 € a 30 € supone un ahorro del 40 %. Si falta alguno de los precios o el oficial es cero, aparece un guion.
-- El **mínimo histórico** procede de los resúmenes de AllKeyShop en EUR por producto y tipo de vendedor. **Todos** toma el menor valor disponible de ambas categorías. El criterio de alerta es `actual ≤ mínimo × (1 + margen / 100)` o, si se configuró el margen absoluto, `actual ≤ mínimo + margen en euros`.
-- El alcance histórico agrega regiones y ediciones. La plataforma de catálogo corresponde a la ficha guardada en la lista. Esta versión ofrece los filtros de vendedor **Todos**, **Oficiales** y **Revendedores**. La clasificación de revendedores procede de los vendedores fuera del conjunto oficial de AllKeyShop y carece de una distinción fiable entre claves y cuentas. Los mínimos tampoco garantizan región, DRM, edición, activación o gastos finales de compra. Verifica esos detalles en la ficha antes de comprar.
+Selecciona una fila de la configuración para ajustar sus filtros. Se incluyen regalos y compras directas por defecto. Desmarca **Incluir regalos** para excluir las modalidades Gift. Las ofertas de cuentas y las ofertas sin indicador de cuenta válido se omiten. Por defecto se admiten todas las plataformas, regiones y ediciones. Puedes escribir otra edición según el nombre de la ficha. ROW puede incluir restricciones de activación. Xbox/PC y Steam son plataformas distintas.
+
+- **Tarjeta** muestra el menor importe disponible con comisiones de tarjeta en EUR, según `priceCard` de la ficha. Puede requerir un cupón. El precio definitivo se comprueba en la tienda. **Oferta** indica la plataforma, región, edición y, cuando corresponde, regalo. **Descuento** compara con el precio oficial de tarjeta bajo los mismos filtros de producto.
+- **Mejor histórico** toma la menor observación positiva de `history[].min_discount_price` de la serie disponible. **Mejor 1 año** aplica además el límite desde el mismo día del año anterior en UTC, según el final de cada observación. No se utilizan los resúmenes agregados. Si faltan datos en la ventana elegida, no se sustituye por la otra referencia.
+- El desplegable **Comparar con** de cada lista determina el mínimo de referencia para avisos, estado, **Solo ofertas**, **Sobre mínimo** y **Fecha referencia**. El valor inicial es **Mejor histórico**. La columna opcional **Comparar con** muestra la selección. Se avisa si el precio actual está dentro del margen porcentual o del margen en euros cuando esté activo.
+- Los mínimos incluyen las variantes permitidas por los filtros. Pueden corresponder a otra edición, región o plataforma si se han admitido varias. La serie histórica carece de una marca explícita de cuenta y de un desglose fiable de comisiones. Se descartan las regiones de cuenta identificables. La cobertura puede ser parcial.
 - Si falta un precio o el mínimo, el juego sigue visible y se omite su alerta. Un fallo de consulta conserva el último resultado disponible y lo marca como caché. Los avisos se reactivan cuando un precio confirmado sale del margen y vuelve a entrar, o cuando mejora un precio ya avisado. Entre listas, un mismo producto al mismo precio se avisa una sola vez mientras la oferta siga registrada. Si coinciden varios nuevos precios para un producto en una actualización, se muestra el menor candidato.
 - Al activar **Ignorar en propiedad** se comparan títulos normalizados de la biblioteca de Playnite, sin distinción de plataforma. Alias y nombres de edición diferentes pueden requerir una coincidencia manual. Los juegos ignorados siguen disponibles en el panel y se pueden ocultar.
 - La caché y el estado de avisos se guardan en la carpeta de datos de extensiones de Playnite. Las consultas de precios comparten resultado por ID de catálogo y EUR. Los filtros de vendedor se aplican localmente y cada lista evalúa su propio margen. La actualización automática reutiliza consultas recientes durante 15 minutos. La manual vuelve a consultar y comparte las descargas durante la misma ejecución.
-- Se admiten URLs públicas con el formato `https://www.allkeyshop.com/blog/list/usuario/id/`. Los datos se consultan sin sesión. Las listas privadas, ClaveCD y variantes localizadas requieren validación aparte. Si el servicio devuelve HTTP 403 o 429 al pedir precios, el resto de consultas de precios de esa pasada se pospone. Ante un cambio de HTML, una paginación incompleta conserva la última lista válida.
+- Se admiten URLs públicas con el formato `https://www.allkeyshop.com/blog/list/usuario/id/`. Los datos se consultan sin sesión. Las listas privadas, ClaveCD y variantes localizadas requieren validación aparte. Si el servicio devuelve HTTP 403 o 429 al pedir precios, el resto de consultas de precios de esa pasada se pospone. También se pausa la pasada tras tres fallos de conexión seguidos. Ante un cambio de HTML, una paginación incompleta conserva la última lista válida.
+
+## Actualizar el complemento
+
+**Buscar actualizaciones** consulta la última versión estable del repositorio oficial. **Detectar** es la opción inicial. Al arrancar Playnite, muestra un aviso si hay una versión superior y permite abrir GitHub. **Detectar e instalar** descarga el paquete al pulsar el aviso, comprueba el SHA-256 publicado por GitHub, el contenido y el manifiesto y abre el instalador normal de Playnite. **No detectar actualizaciones** mantiene disponible la búsqueda manual.
 
 ## Compilar y empaquetar
 
@@ -39,15 +46,12 @@ El script genera `dist/AllKeyShopWatcher_<versión>.pext` con la versión de `ex
 
 ## Verificación
 
-Prueba real desde el cliente C# el 10 de diciembre de 2026 con la lista de ejemplo. Se leyeron **52 juegos** en dos páginas de **50 + 2**, todos con ID de catálogo. AllKeyShop publicó precio directamente en la lista para 44, el histórico devolvió observaciones recientes para 43 y un mínimo para 44. Ocho respuestas carecían de datos. La pasada final completó las 52 consultas sin errores.
-
-Para *Wolfenstein The New Order*, la ficha de producto con ID 698 devolvió mínimos de **3,99 €** en tiendas oficiales y **0,14 €** en revendedores. El identificador de fila de la lista era distinto del ID de catálogo. La comprobación de paginación rechazó intencionadamente una página truncada. Las pruebas de integración con un host simulado comprobaron caché compartida, márgenes independientes, exclusión opcional, avisos al bajar y volver al margen, persistencia tras reiniciar y recuperación de errores HTTP.
-
-Toolbox generó el paquete con el manifiesto y la DLL. Se extrajo la DLL del paquete, se cargó con el SDK 6.20 de la instalación local y se crearon sus controles de ajustes y barra lateral en un host de prueba. La instalación y la interacción visual dentro de una sesión real de Playnite quedan por verificar.
+La prueba de integración simula Playnite. La verificación con capturas locales usa pares de archivos HTML y JSON con el ID del juego como nombre y el conjunto del 13 de diciembre de 2026. Las capturas no se distribuyen en el repositorio. La prueba en directo consulta la ficha y el histórico de cada producto.
 
 ```powershell
 dotnet build tests/Smoke.csproj -c Release
 .\tests\bin\Release\net462\Smoke.exe --integration
+.\tests\bin\Release\net462\Smoke.exe --samples '<carpeta de capturas>'
 .\tests\bin\Release\net462\Smoke.exe --live '<URL de tu lista pública>'
 ```
 
@@ -56,4 +60,3 @@ El contrato de precios se comprobó con las respuestas de AllKeyShop y el proyec
 ## Licencia
 
 [MIT](LICENSE). Las dependencias y referencias se acreditan en [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
-

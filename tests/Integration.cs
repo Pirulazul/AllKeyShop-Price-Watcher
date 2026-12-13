@@ -89,12 +89,12 @@ internal static class Integration
             settings.Draft.Lists.Add(new WatchList { Name = "Otra lista", Url = Program.Example, IgnoreOwned = true });
             settings.Draft.Lists[0].Margin = 0;
             settings.Draft.Lists[1].Margin = 10;
-            settings.Draft.Columns.Move(4, 0);
+            settings.Draft.Columns.Move(settings.Draft.Columns.ToList().FindIndex(c => c.Id == "discount"), 0);
             settings.Draft.Columns.Single(column => column.Id == "low").Visible = false;
             settings.EndEdit();
             plugin.GetSidebarItems().Single().Opened();
             await plugin.RefreshAsync(null, true);
-            Check(handler.PriceRequests == 1 && handler.ListRequests == 1 && messages.Count == 1,
+            Check(handler.PriceRequests == 1 && handler.Pages == 1 && handler.ListRequests == 1 && messages.Count == 1,
                 "Dos listas, una petición por recurso y márgenes independientes");
             await plugin.RefreshAsync(null, true);
             Check(messages.Count == 1, "La segunda actualización omite el aviso duplicado");
@@ -188,9 +188,21 @@ internal static class Integration
         internal bool Fail;
         internal int ListRequests;
         internal int PriceRequests;
+        internal int Pages;
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
+            if (request.RequestUri.AbsolutePath == "/blog/demo/")
+            {
+                Pages++;
+                return Result("productId = 698\nvar gamePageTrans = " + Newtonsoft.Json.JsonConvert.SerializeObject(new
+                {
+                    prices = new[] { new { id = 100, account = false, priceCard = Amount, isOfficial = true,
+                        allowCard = true, dispo = 1, merchantName = "Demo", region = "1", edition = "1", activationPlatform = "steam" } },
+                    regions = new Dictionary<string, object> { ["1"] = new { filter_name = "STEAM GLOBAL" } },
+                    editions = new Dictionary<string, object> { ["1"] = new { name = "Standard" } }
+                }) + ";");
+            }
             if (request.RequestUri.AbsolutePath.StartsWith("/blog/"))
             {
                 ListRequests++;
@@ -202,9 +214,9 @@ internal static class Integration
             PriceRequests++;
             if (Fail) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
             var stamp = DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
-            var amount = Amount.ToString(CultureInfo.InvariantCulture);
             return Result($@"{{""officialMerchants"":""1"",""merchants"":{{""1"":{{""name"":""Demo Store""}}}},
-""history"":[{{""merchant_id"":1,""edition"":""1"",""region"":""1"",""min_discount_price"":{amount},""start"":""{stamp}"",""end"":""{stamp}""}}],
+""editions"":{{""1"":{{""name"":""Standard Edition""}}}},""regions"":{{""1"":{{""name"":""Steam""}}}},
+""history"":[{{""merchant_id"":1,""edition"":""1"",""region"":""1"",""min_discount_price"":10,""start"":""{stamp}"",""end"":""{stamp}""}}],
 ""lower_official_price"":{{""merchant_id"":1,""price"":""10"",""last_update"":""{stamp}""}},
 ""lower_keyshops_price"":null}}");
         }

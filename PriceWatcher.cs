@@ -21,6 +21,7 @@ namespace AllKeyShopPriceWatcher
         private static readonly ILogger Log = LogManager.GetLogger();
         private static readonly TimeSpan CacheAge = TimeSpan.FromMinutes(15);
         private readonly WatchSettings settings;
+        private readonly PluginUpdates updates;
         private readonly AllKeyShopClient client;
         private readonly CancellationTokenSource shutdown = new CancellationTokenSource();
         private readonly Dictionary<Guid, DateTime> due = new Dictionary<Guid, DateTime>();
@@ -52,6 +53,7 @@ namespace AllKeyShopPriceWatcher
                 status = "No se pudo leer la configuración guardada.";
             }
             settings = new WatchSettings(this, preferences);
+            updates = new PluginUpdates(api, Id, () => settings.Current.UpdateMode, Open, shutdown.Token);
             try { state = WatchState.Load(statePath); }
             catch (Exception exception)
             {
@@ -71,7 +73,7 @@ namespace AllKeyShopPriceWatcher
 
         public override UserControl GetSettingsView(bool firstRunSettings)
         {
-            settings.View = new SettingsView(() => settings.Draft ?? settings.Current);
+            settings.View = new SettingsView(() => settings.Draft ?? settings.Current, updates);
             return settings.View;
         }
 
@@ -101,6 +103,7 @@ namespace AllKeyShopPriceWatcher
                 started = true;
                 Schedule(settings.Current.Startup);
                 timer.Start();
+                _ = updates.Search(false);
                 if (settings.Current.Startup) await RefreshAsync(null, false, atStartup: true);
             });
         }
@@ -110,6 +113,7 @@ namespace AllKeyShopPriceWatcher
             timer.Stop();
             shutdown.Cancel();
             client.Dispose();
+            updates.Dispose();
         }
 
         public override void OnLibraryUpdated(OnLibraryUpdatedEventArgs args) =>
@@ -117,6 +121,7 @@ namespace AllKeyShopPriceWatcher
 
         internal void PreferencesChanged()
         {
+            updates.RefreshNotification();
             Schedule(true);
             Render();
             if (started && !busy) _ = RefreshAsync(null, false);
@@ -161,6 +166,7 @@ namespace AllKeyShopPriceWatcher
                 preferences.Lists.Any(l => l.Id == p.Key && l.Enabled && l.Notify))
                 .SelectMany(a => a.Value.Select(p => OfferRules.PriceIdentity(p.Key, p.Value))));
             bool throttled = false;
+            int connectionFailures = 0;
             try
             {
                 var owned = OwnedTitles();
@@ -202,9 +208,10 @@ namespace AllKeyShopPriceWatcher
                                 {
                                     if (!throttled && (manual || unavailable.Contains(game.Id) ||
                                         !state.Prices.TryGetValue(game.Id, out prices) ||
-                                        DateTime.UtcNow - prices.Fetched >= CacheAge))
+                                        prices.Fetched.Date != DateTime.UtcNow.Date || DateTime.UtcNow - prices.Fetched >= CacheAge))
                                     {
-                                        prices = await client.PricesAsync(game.Id, token);
+                                        prices = await client.PricesAsync(game, token);
+                                        connectionFailures = 0;
                                         state.Prices[game.Id] = prices;
                                         await Task.Delay(150, token);
                                     }
@@ -225,7 +232,10 @@ namespace AllKeyShopPriceWatcher
                             {
                                 failures++;
                                 unavailable.Add(game.Id);
-                                throttled |= IsThrottled(exception);
+                                if (exception is HttpRequestException || exception is TaskCanceledException)
+                                    connectionFailures++;
+                                else connectionFailures = 0;
+                                throttled |= IsThrottled(exception) || connectionFailures >= 3;
                                 fetchedPrices[game.Id] = null;
                                 Log.Warn(exception, "Could not refresh AllKeyShop product " + game.Id);
                             }
@@ -293,8 +303,8 @@ namespace AllKeyShopPriceWatcher
         private static void Evaluate(WatchList list, WishlistGame game, GamePrices prices,
             Dictionary<string, decimal> alerts, List<Deal> candidates)
         {
-            var current = prices.Current(list.Sellers);
-            var low = prices.Low(list.Sellers);
+            var current = prices.Current(list);
+            var low = prices.Low(list, list.AnnualLow);
             if (current == null || low == null) return;
             var key = OfferRules.AlertKey(list, game);
             if (!OfferRules.IsOffer(list, current, low))
@@ -305,14 +315,14 @@ namespace AllKeyShopPriceWatcher
 
             if (alerts.TryGetValue(key, out var previous) && previous <= current.Amount) return;
             alerts[key] = current.Amount;
-            candidates.Add(new Deal { Key = key, Game = game, Current = current, Low = low });
+            candidates.Add(new Deal { Annual = list.AnnualLow, Key = key, Game = game, Current = current, Low = low });
         }
 
         private void Notify(Deal deal)
         {
             PlayniteApi.Notifications.Add(new NotificationMessage(
                 Id + ":" + deal.Game.Id,
-                $"AllKeyShop · {deal.Game.Name} a {deal.Current.Amount:0.00} € · mínimo {deal.Low.Amount:0.00} €",
+                $"AllKeyShop · {deal.Game.Name} a {deal.Current.Amount:0.00} € con tarjeta · mínimo {(deal.Annual ? "12 meses" : "serie")} {deal.Low.Amount:0.00} € · {deal.Current.Description} · histórico según filtros, comisiones sin verificar",
                 NotificationType.Info, () => Open(deal.Game.Url)));
         }
 
@@ -322,7 +332,7 @@ namespace AllKeyShopPriceWatcher
             catch (Exception exception)
             {
                 Log.Warn(exception, "Could not open AllKeyShop.");
-                PlayniteApi.Dialogs.ShowMessage("No se pudo abrir la ficha de AllKeyShop.");
+                PlayniteApi.Dialogs.ShowMessage("No se pudo abrir el enlace.");
             }
         }
 
@@ -353,6 +363,7 @@ namespace AllKeyShopPriceWatcher
 
         private sealed class Deal
         {
+            public bool Annual { get; set; }
             public string Key { get; set; }
             public WishlistGame Game { get; set; }
             public PricePoint Current { get; set; }

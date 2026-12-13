@@ -23,6 +23,14 @@ namespace AllKeyShopPriceWatcher
 
     public sealed class PricePoint
     {
+        [Newtonsoft.Json.JsonIgnore]
+        public string Description => $"{Platform} · {Region} · {Edition}" + (Gift ? " · Regalo" : "");
+        public string Platform { get; set; }
+        public string Region { get; set; }
+        public string Edition { get; set; }
+        public bool Official { get; set; }
+        public bool Account { get; set; }
+        public bool Gift { get; set; }
         public decimal Amount { get; set; }
         public DateTime Date { get; set; }
         public string Merchant { get; set; }
@@ -30,26 +38,7 @@ namespace AllKeyShopPriceWatcher
 
     public enum SellerScope { All, Official, Resellers }
 
-    public sealed class GamePrices
-    {
-        public DateTime Fetched { get; set; }
-        public PricePoint OfficialCurrent { get; set; }
-        public PricePoint ResellerCurrent { get; set; }
-        public PricePoint OfficialLow { get; set; }
-        public PricePoint ResellerLow { get; set; }
-
-        public PricePoint Current(SellerScope scope) => Pick(scope, OfficialCurrent, ResellerCurrent);
-        public PricePoint Low(SellerScope scope) => Pick(scope, OfficialLow, ResellerLow);
-
-        private static PricePoint Pick(SellerScope scope, PricePoint official, PricePoint reseller)
-        {
-            if (scope == SellerScope.Official) return official;
-            if (scope == SellerScope.Resellers) return reseller;
-            return official != null && (reseller == null || official.Amount <= reseller.Amount) ? official : reseller;
-        }
-    }
-
-    public sealed class AllKeyShopClient : IDisposable
+    public sealed partial class AllKeyShopClient : IDisposable
     {
         private static readonly Regex ListPath = new Regex(@"^/blog/list/([\w-]+)/([0-9]+)/?$", RegexOptions.IgnoreCase);
         private readonly HttpClient http;
@@ -66,7 +55,7 @@ namespace AllKeyShopPriceWatcher
                 Timeout = TimeSpan.FromSeconds(25),
                 MaxResponseContentBufferSize = 32 * 1024 * 1024
             };
-            http.DefaultRequestHeaders.UserAgent.ParseAdd("Playnite-AllKeyShop-Price-Watcher/0.1.5");
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("Playnite-AllKeyShop-Price-Watcher/0.2.0");
         }
 
         public static string NormalizeList(string value)
@@ -148,65 +137,18 @@ namespace AllKeyShopPriceWatcher
             throw new InvalidDataException("La paginación no terminó correctamente.");
         }
 
-        public async Task<GamePrices> PricesAsync(string id, CancellationToken token)
+        public async Task<GamePrices> PricesAsync(WishlistGame game, CancellationToken token)
         {
+            var id = game.Id;
+            if (!Uri.TryCreate(game.Url, UriKind.Absolute, out var page) || !IsSite(page))
+                throw new InvalidDataException("URL de ficha inválida.");
             if (!Regex.IsMatch(id ?? "", @"^[1-9][0-9]*$")) throw new ArgumentException("Identificador de juego inválido.");
             var uri = new Uri("https://www.allkeyshop.com/api/price_history_api.php?normalised_name=" +
                 id + "&currency=EUR&database=allkeyshop.com&v2=1");
+            var html = await DownloadAsync(page, token).ConfigureAwait(false);
+            await Task.Delay(150, token).ConfigureAwait(false);
             var json = await DownloadAsync(uri, token).ConfigureAwait(false);
-            return ParsePrices(json, DateTime.UtcNow);
-        }
-
-        public static GamePrices ParsePrices(string json, DateTime now)
-        {
-            var root = JObject.Parse(json);
-            var official = (string)root["officialMerchants"];
-            if (!(root["history"] is JArray history) || official == null ||
-                !Regex.IsMatch(official, @"^(?:[0-9]+(?:,[0-9]+)*)?$"))
-                throw new InvalidDataException("Respuesta de precios incompleta.");
-
-            if (history.Count == 0 && root["merchants"] is JArray empty && empty.Count == 0 &&
-                root["lower_official_price"]?.Type == JTokenType.Null &&
-                root["lower_keyshops_price"]?.Type == JTokenType.Null)
-                return new GamePrices { Fetched = now };
-
-            if (!(root["merchants"] is JObject merchants))
-                throw new InvalidDataException("Respuesta de precios sin catálogo de vendedores.");
-
-            var officialIds = new HashSet<string>(official.Split(','));
-            var latest = history.OfType<JObject>()
-                .Where(r => TokenText(r["merchant_id"]) != null &&
-                    TokenText(r["edition"]) != null && TokenText(r["region"]) != null &&
-                    ParseDate(r["end"]) >= now.AddDays(-7) && ParseDate(r["end"]) <= now.AddMinutes(10))
-                .GroupBy(r => new { Merchant = TokenText(r["merchant_id"]), Edition = TokenText(r["edition"]), Region = TokenText(r["region"]) })
-                .Select(g => g.OrderByDescending(r => TokenText(r["end"]), StringComparer.Ordinal)
-                    .ThenByDescending(r => TokenText(r["start"]), StringComparer.Ordinal).First())
-                .Select(r => new
-                {
-                    Official = officialIds.Contains(TokenText(r["merchant_id"])),
-                    Price = ReadPoint(r, "min_discount_price", "end", merchants)
-                })
-                .Where(row => row.Price != null).ToList();
-
-            return new GamePrices
-            {
-                Fetched = now,
-                OfficialCurrent = latest.Where(row => row.Official).Select(row => row.Price).OrderBy(p => p.Amount).FirstOrDefault(),
-                ResellerCurrent = latest.Where(row => !row.Official).Select(row => row.Price).OrderBy(p => p.Amount).FirstOrDefault(),
-                OfficialLow = ReadPoint(root["lower_official_price"] as JObject, "price", "last_update", merchants),
-                ResellerLow = ReadPoint(root["lower_keyshops_price"] as JObject, "price", "last_update", merchants)
-            };
-        }
-
-        private static PricePoint ReadPoint(JObject row, string amountKey, string dateKey, JObject merchants)
-        {
-            if (row == null) return null;
-            var id = TokenText(row["merchant_id"]);
-            var amount = ParseAmount(TokenText(row[amountKey]));
-            var date = ParseDate(row[dateKey]);
-            var merchant = id == null ? null : TokenText((merchants[id] as JObject)?["name"]);
-            return amount.HasValue && date.HasValue && !string.IsNullOrWhiteSpace(merchant)
-                ? new PricePoint { Amount = amount.Value, Date = date.Value, Merchant = merchant } : null;
+            return ParsePrices(html, id, json, DateTime.UtcNow);
         }
 
         private static string TokenText(JToken token) => (token as JValue)?.ToString(CultureInfo.InvariantCulture);
