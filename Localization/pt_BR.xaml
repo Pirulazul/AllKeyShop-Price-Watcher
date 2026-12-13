@@ -84,10 +84,10 @@
     <sys:String x:Key="LOCAKSWatcherRefresh">Atualizar</sys:String>
     <sys:String x:Key="LOCAKSWatcherOpen">Abrir no AllKeyShop</sys:String>
     <sys:String x:Key="LOCAKSWatcherAllLists">Todas as listas</sys:String>
-    <sys:String x:Key="LOCAKSWatcherCount">Jogos: {0} · Cartão em EUR · Os mínimos abrangem todas as variantes aceitas e podem incluir taxas diferentes.</sys:String>
+    <sys:String x:Key="LOCAKSWatcherCount">{0} jogos · Preço da lista em EUR · Variantes agrupadas. Confira o tipo de oferta e as taxas.</sys:String>
     <sys:String x:Key="LOCAKSWatcherSavingsTip">Economia em relação ao preço oficial. De 50 € para 30 €, você economiza 40%.</sys:String>
-    <sys:String x:Key="LOCAKSWatcherEditHint">Clique duas vezes para editar. O intervalo 0 usa a programação geral. Uma margem de 0 € desativa o limite em euros. Você pode digitar outra edição.</sys:String>
-    <sys:String x:Key="LOCAKSWatcherPriceHint">Preços no cartão em EUR com taxas. Contas excluídas. Os mínimos abrangem as variantes aceitas e podem incluir outras taxas.</sys:String>
+    <sys:String x:Key="LOCAKSWatcherEditHint">Intervalo 0 usa a programação geral. Margem de 0 € desativa o limite em euros.</sys:String>
+    <sys:String x:Key="LOCAKSWatcherPriceHint">Variantes agrupadas. Confira o tipo de oferta e as taxas.</sys:String>
     <sys:String x:Key="LOCAKSWatcherCheckNumbers">Verifique os valores numéricos.</sys:String>
     <sys:String x:Key="LOCAKSWatcherOneColumn">Exiba pelo menos uma coluna.</sys:String>
     <sys:String x:Key="LOCAKSWatcherBadInterval">O intervalo geral deve ser de 15 a 1440 minutos.</sys:String>
@@ -98,9 +98,9 @@
     <sys:String x:Key="LOCAKSWatcherCacheError">Não foi possível ler o cache local.</sys:String>
     <sys:String x:Key="LOCAKSWatcherRefreshing">Atualizando…</sys:String>
     <sys:String x:Key="LOCAKSWatcherListError">Não foi possível ler a lista. {0}</sys:String>
-    <sys:String x:Key="LOCAKSWatcherCheckingOffers">Listas carregadas. Verificando ofertas…</sys:String>
+    <sys:String x:Key="LOCAKSWatcherCheckingOffers">Consultando mínimos de um ano…</sys:String>
     <sys:String x:Key="LOCAKSWatcherGameError">Não foi possível verificar {0}. {1}</sys:String>
-    <sys:String x:Key="LOCAKSWatcherProgress">Listas baixadas: {0} · Ofertas verificadas: {1} · Pendentes: {2}</sys:String>
+    <sys:String x:Key="LOCAKSWatcherProgress">Listas baixadas {0} · Históricos consultados {1} · Pendentes {2}</sys:String>
     <sys:String x:Key="LOCAKSWatcherRefreshError">Falha ao atualizar. Consulte o log do Playnite.</sys:String>
     <sys:String x:Key="LOCAKSWatcherSaved">Configurações salvas. Atualização pendente.</sys:String>
     <sys:String x:Key="LOCAKSWatcherPaused">Consultas pausadas até {0:g}. Dados mantidos.</sys:String>
@@ -108,7 +108,7 @@
     <sys:String x:Key="LOCAKSWatcherTimeout">Tempo de espera esgotado.</sys:String>
     <sys:String x:Key="LOCAKSWatcherOffline">Não foi possível conectar ao AllKeyShop.</sys:String>
     <sys:String x:Key="LOCAKSWatcherInvalidData">Dados incompletos ou formato inesperado. Consulte o log do Playnite.</sys:String>
-    <sys:String x:Key="LOCAKSWatcherDeal">AllKeyShop · {0} por {1:0.00} € no cartão · {2}: {3:0.00} € · {4} · Histórico filtrado, taxas não verificadas</sys:String>
+    <sys:String x:Key="LOCAKSWatcherDeal">AllKeyShop · {0} · {1:0.00} € · {2} {3:0.00} € · {4}</sys:String>
     <sys:String x:Key="LOCAKSWatcherLinkError">Não foi possível abrir o link.</sys:String>
     <sys:String x:Key="LOCAKSWatcherEmpty">Adicione uma lista pública nas configurações da extensão.</sys:String>
     <sys:String x:Key="LOCAKSWatcherBusy">Verificação em andamento.</sys:String>
@@ -119,8 +119,8 @@
     <sys:String x:Key="LOCAKSWatcherClickOpen">Clique para ver a versão no GitHub.</sys:String>
     <sys:String x:Key="LOCAKSWatcherInstallError">O AllKeyShop Price Watcher não conseguiu verificar ou iniciar a atualização. Clique para abrir o GitHub.</sys:String>
     <sys:String x:Key="LOCAKSWatcherAdvanced">Opções avançadas</sys:String>
-    <sys:String x:Key="LOCAKSWatcherNetworkHint">Todas as listas compartilham o limite. Um jogo pode exigir duas solicitações. A espera indicada pelo servidor será respeitada.</sys:String>
-    <sys:String x:Key="LOCAKSWatcherGamesPerHour">Jogos por hora (0 = sem limite)</sys:String>
+    <sys:String x:Key="LOCAKSWatcherNetworkHint">Primeiro os mínimos em falta, depois até 5 históricos por hora entre as listas ativas, começando pelos mais antigos.</sys:String>
+    <sys:String x:Key="LOCAKSWatcherGamesPerHour">Históricos por hora (0 = sem limite adicional)</sys:String>
     <sys:String x:Key="LOCAKSWatcherRequestDelaySeconds">Espera entre solicitações (0–3600 s)</sys:String>
     <sys:String x:Key="LOCAKSWatcherTimeoutSeconds">Tempo limite por solicitação (1–3600 s)</sys:String>
     <sys:String x:Key="LOCAKSWatcherListCacheMinutes">Cache das listas (0–10080 min)</sys:String>

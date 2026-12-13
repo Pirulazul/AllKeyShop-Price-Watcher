@@ -12,6 +12,7 @@ namespace AllKeyShopPriceWatcher
     {
         public string Url { get; set; }
         public DateTime Fetched { get; set; }
+        public bool AnnualTracking { get; set; }
         public List<WishlistGame> Games { get; set; }
     }
 
@@ -26,19 +27,34 @@ namespace AllKeyShopPriceWatcher
         {
             if (!File.Exists(path)) return new WatchState();
             var state = JsonConvert.DeserializeObject<WatchState>(File.ReadAllText(path)) ?? new WatchState();
-            if (state.PriceFormat != 2) state.Prices.Clear();
+            if (state.PriceFormat != 2 && state.PriceFormat != 3) state.Prices.Clear();
             return state;
         }
 
         // Shared by automatic, startup and manual refreshes, including across restarts.
         public List<DateTime> DetailRequests { get; set; } = new List<DateTime>();
+        public DateTime NextRotation { get; set; }
         public DateTime RetryAfter { get; set; }
         public int FailedRuns { get; set; }
+
+        internal List<WishlistGame> HistoryQueue(IEnumerable<WishlistGame> games, DateTime now, bool background)
+        {
+            var ordered = games.Where(g => g.Id != null).GroupBy(g => g.Id).Select(g => g.First())
+                .OrderBy(g => Prices.TryGetValue(g.Id, out var cached) ? cached.Checked : DateTime.MinValue)
+                .ToList();
+            var missing = ordered.Where(g => !Prices.TryGetValue(g.Id, out var cached) || cached.NeedsAnnual(now)).ToList();
+            if (!background || missing.Count > 0 || NextRotation > now) return missing;
+            return ordered.Where(g => Prices[g.Id].Checked <= now.AddHours(-1)).Take(5).ToList();
+        }
+
+        internal bool HasCapacity(DateTime now, NetworkOptions network) =>
+            RetryAfter <= now && (network.GamesPerHour == 0 ||
+                DetailRequests.Count(t => t > now.AddHours(-1)) < network.GamesPerHour);
 
         internal bool ReserveDetail(DateTime now, NetworkOptions network)
         {
             DetailRequests.RemoveAll(t => t <= now.AddHours(-1));
-            if ((network.GamesPerHour > 0 && DetailRequests.Count >= network.GamesPerHour) || RetryAfter > now) return false;
+            if (!HasCapacity(now, network)) return false;
             DetailRequests.Add(now);
             return true;
         }
@@ -55,7 +71,7 @@ namespace AllKeyShopPriceWatcher
 
         internal void Save(string path)
         {
-            PriceFormat = 2;
+            PriceFormat = 3;
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             var temporary = path + ".tmp";
             File.WriteAllText(temporary, JsonConvert.SerializeObject(this));
@@ -82,7 +98,7 @@ namespace AllKeyShopPriceWatcher
             return result.ToString();
         }
 
-        internal static string AlertKey(WatchList list, WishlistGame game) => string.Join(":", game.Id, list.Sellers, list.Platform, list.Region, list.Edition, list.IncludeGifts, list.AnnualLow);
+        internal static string AlertKey(WishlistGame game) => game.Id + ":list-year";
 
         internal static string PriceIdentity(string key, decimal amount) =>
             key.Split(':')[0] + ":" + amount.ToString("G29", CultureInfo.InvariantCulture);

@@ -19,22 +19,13 @@ namespace AllKeyShopPriceWatcher
         public string Name { get; set; }
         public string Url { get; set; }
         public decimal? PublishedPrice { get; set; }
+        internal PricePoint ListPrice() => PublishedPrice > 0 ? new PricePoint { Amount = PublishedPrice.Value } : null;
     }
 
     public sealed class PricePoint
     {
-        [Newtonsoft.Json.JsonIgnore]
-        public string Description => string.Join(" · ", Labels.FilterLabel(Platform), Labels.FilterLabel(Region),
-            Labels.FilterLabel(Edition)) + (Gift ? " · " + Labels.T("Gift") : "");
-        public string Platform { get; set; }
-        public string Region { get; set; }
-        public string Edition { get; set; }
-        public bool Official { get; set; }
-        public bool Account { get; set; }
-        public bool Gift { get; set; }
         public decimal Amount { get; set; }
         public DateTime Date { get; set; }
-        public string Merchant { get; set; }
     }
 
     public enum SellerScope { All, Official, Resellers }
@@ -62,7 +53,7 @@ namespace AllKeyShopPriceWatcher
                 Timeout = System.Threading.Timeout.InfiniteTimeSpan,
                 MaxResponseContentBufferSize = 32 * 1024 * 1024
             };
-            http.DefaultRequestHeaders.UserAgent.ParseAdd("Playnite-AllKeyShop-Price-Watcher/0.2.4");
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("Playnite-AllKeyShop-Price-Watcher/0.2.5");
         }
 
         public static string NormalizeList(string value)
@@ -125,7 +116,7 @@ namespace AllKeyShopPriceWatcher
                         Id = id,
                         Name = title.TextContent.Trim(),
                         Url = gameUrl.AbsoluteUri,
-                        PublishedPrice = published.Contains("€") ? ParseAmount(row.GetAttribute("data-price")) : null
+                        PublishedPrice = published.Contains("€") && !published.Contains("--") ? ParseAmount(row.GetAttribute("data-price")) : null
                     });
                 }
 
@@ -144,20 +135,13 @@ namespace AllKeyShopPriceWatcher
             throw new InvalidDataException("La paginación no terminó correctamente.");
         }
 
-        public async Task<GamePrices> PricesAsync(WishlistGame game, CancellationToken token, GamePrices reuseHistory = null)
+        public async Task<GamePrices> AnnualAsync(string id, DateTime now, CancellationToken token)
         {
-            var id = game.Id;
-            if (!Uri.TryCreate(game.Url, UriKind.Absolute, out var page) || !IsSite(page))
-                throw new InvalidDataException("URL de ficha inválida.");
-            if (!Regex.IsMatch(id ?? "", @"^[1-9][0-9]*$")) throw new ArgumentException("Identificador de juego inválido.");
+            if (!Regex.IsMatch(id, @"^[0-9]+$")) throw new ArgumentException("Identificador de juego inválido.");
             var uri = new Uri("https://www.allkeyshop.com/api/price_history_api.php?normalised_name=" +
                 id + "&currency=EUR&database=allkeyshop.com&v2=1");
-            var html = await DownloadAsync(page, token).ConfigureAwait(false);
-            var json = reuseHistory == null ? await DownloadAsync(uri, token).ConfigureAwait(false) : null;
-            var prices = ParsePrices(html, id, json, DateTime.UtcNow, reuseHistory);
-            prices.HasBaseline = true;
-            prices.PublishedAtFetch = game.PublishedPrice;
-            return prices;
+            var json = await DownloadAsync(uri, token).ConfigureAwait(false);
+            return ParseAnnual(json, now);
         }
 
         private static string TokenText(JToken token) => (token as JValue)?.ToString(CultureInfo.InvariantCulture);

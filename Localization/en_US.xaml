@@ -84,10 +84,10 @@
     <sys:String x:Key="LOCAKSWatcherRefresh">Refresh</sys:String>
     <sys:String x:Key="LOCAKSWatcherOpen">Open on AllKeyShop</sys:String>
     <sys:String x:Key="LOCAKSWatcherAllLists">All lists</sys:String>
-    <sys:String x:Key="LOCAKSWatcherCount">Games: {0} · Card prices in EUR · Lows cover all matching variants and may include different fees.</sys:String>
+    <sys:String x:Key="LOCAKSWatcherCount">{0} games · List price in EUR · Variants are combined. Check offer type and fees.</sys:String>
     <sys:String x:Key="LOCAKSWatcherSavingsTip">Savings compared with the official price. A drop from €50 to €30 saves 40%.</sys:String>
-    <sys:String x:Key="LOCAKSWatcherEditHint">Double-click to edit. An interval of 0 uses the default schedule. A €0 margin disables the euro threshold. You can type another edition.</sys:String>
-    <sys:String x:Key="LOCAKSWatcherPriceHint">Card prices include fees in EUR. Account offers are excluded. Lows cover all matching variants and may include different fees.</sys:String>
+    <sys:String x:Key="LOCAKSWatcherEditHint">Interval 0 uses the general schedule. A €0 margin disables the euro threshold.</sys:String>
+    <sys:String x:Key="LOCAKSWatcherPriceHint">Variants are combined. Check offer type and fees.</sys:String>
     <sys:String x:Key="LOCAKSWatcherCheckNumbers">Check the numeric settings.</sys:String>
     <sys:String x:Key="LOCAKSWatcherOneColumn">Show at least one panel column.</sys:String>
     <sys:String x:Key="LOCAKSWatcherBadInterval">The default interval must be 15–1440 minutes.</sys:String>
@@ -98,9 +98,9 @@
     <sys:String x:Key="LOCAKSWatcherCacheError">Could not read the local cache.</sys:String>
     <sys:String x:Key="LOCAKSWatcherRefreshing">Refreshing…</sys:String>
     <sys:String x:Key="LOCAKSWatcherListError">Could not read the list. {0}</sys:String>
-    <sys:String x:Key="LOCAKSWatcherCheckingOffers">Lists loaded. Checking offers…</sys:String>
+    <sys:String x:Key="LOCAKSWatcherCheckingOffers">Checking one-year lows…</sys:String>
     <sys:String x:Key="LOCAKSWatcherGameError">Could not check {0}. {1}</sys:String>
-    <sys:String x:Key="LOCAKSWatcherProgress">Lists downloaded: {0} · Offers checked: {1} · Pending: {2}</sys:String>
+    <sys:String x:Key="LOCAKSWatcherProgress">Lists downloaded {0} · Histories checked {1} · Pending {2}</sys:String>
     <sys:String x:Key="LOCAKSWatcherRefreshError">Refresh failed. Check the Playnite log.</sys:String>
     <sys:String x:Key="LOCAKSWatcherSaved">Settings saved. Refresh pending.</sys:String>
     <sys:String x:Key="LOCAKSWatcherPaused">Requests paused until {0:g}. Saved data retained.</sys:String>
@@ -108,7 +108,7 @@
     <sys:String x:Key="LOCAKSWatcherTimeout">The request timed out.</sys:String>
     <sys:String x:Key="LOCAKSWatcherOffline">Could not connect to AllKeyShop.</sys:String>
     <sys:String x:Key="LOCAKSWatcherInvalidData">Incomplete data or unexpected format. Check the Playnite log.</sys:String>
-    <sys:String x:Key="LOCAKSWatcherDeal">AllKeyShop · {0} at €{1:0.00} by card · {2}: €{3:0.00} · {4} · Filtered history, fees unverified</sys:String>
+    <sys:String x:Key="LOCAKSWatcherDeal">AllKeyShop · {0} · {1:0.00} € · {2} {3:0.00} € · {4}</sys:String>
     <sys:String x:Key="LOCAKSWatcherLinkError">Could not open the link.</sys:String>
     <sys:String x:Key="LOCAKSWatcherEmpty">Add a public list in the add-on settings.</sys:String>
     <sys:String x:Key="LOCAKSWatcherBusy">Already checking for updates.</sys:String>
@@ -119,8 +119,8 @@
     <sys:String x:Key="LOCAKSWatcherClickOpen">Click to view the release on GitHub.</sys:String>
     <sys:String x:Key="LOCAKSWatcherInstallError">AllKeyShop Price Watcher could not verify or start the update. Click to open GitHub.</sys:String>
     <sys:String x:Key="LOCAKSWatcherAdvanced">Advanced options</sys:String>
-    <sys:String x:Key="LOCAKSWatcherNetworkHint">All lists share the limit. A game may need two requests. Server retry times take precedence.</sys:String>
-    <sys:String x:Key="LOCAKSWatcherGamesPerHour">Games per hour (0 = unlimited)</sys:String>
+    <sys:String x:Key="LOCAKSWatcherNetworkHint">Missing lows first. Then refresh up to 5 histories per hour across enabled lists, oldest first.</sys:String>
+    <sys:String x:Key="LOCAKSWatcherGamesPerHour">Histories per hour (0 = no extra limit)</sys:String>
     <sys:String x:Key="LOCAKSWatcherRequestDelaySeconds">Delay between requests (0–3600 s)</sys:String>
     <sys:String x:Key="LOCAKSWatcherTimeoutSeconds">Request timeout (1–3600 s)</sys:String>
     <sys:String x:Key="LOCAKSWatcherListCacheMinutes">List cache (0–10080 min)</sys:String>

@@ -72,26 +72,14 @@ internal static partial class Integration
                 var settings = new SettingsView(() => prefs);
                 settings.Bind();
                 var layout = (StackPanel)((ScrollViewer)settings.Content).Content;
-                var sellers = layout.Children.OfType<DataGrid>().Single().Columns.OfType<DataGridComboBoxColumn>().Single();
-                Check(sellers.ItemsSource.Cast<SettingsView.SellerOption>().First().Label == Labels.T("AllSellers") &&
+                Check(!layout.Children.OfType<DataGrid>().Single().Columns.OfType<DataGridComboBoxColumn>().Any() &&
                     layout.Children.OfType<Expander>().Any(e => Equals(e.Header, Labels.T("Columns"))) &&
                     layout.Children.OfType<Expander>().Any(e => Equals(e.Header, Labels.T("Advanced"))),
                     locale + " sellers and settings");
-                var pickers = layout.Children.OfType<WrapPanel>().SelectMany(p => p.Children.OfType<StackPanel>())
-                    .SelectMany(p => p.Children.OfType<ComboBox>()).ToList();
-                settings.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle, new Action(() => { }));
-                Check(pickers[3].Text == Labels.T("EarlyAccess") && (string)pickers[2].SelectedValue == "Global + Europa",
-                    locale + " filters");
-                pickers[3].Text = "Custom Edition";
-                Check(list.Edition == "Custom Edition", locale + " custom edition");
-                pickers[3].Text = Labels.T("EarlyAccess");
+                Check(Labels.T("NetworkHint").Contains("5"), locale + " hourly rotation");
+                Check(Labels.Format("Count", 54).Contains("54"), locale + " count");
                 saved = JsonConvert.SerializeObject(list);
-                var prices = new GamePrices { Fetched = DateTime.UtcNow };
-                prices.Offers.Add(new PricePoint { Platform = "Steam", Edition = "Early Access", Region = "Europa",
-                    Amount = 12.34m, Gift = true });
-                var offer = prices.Current(list);
-                Check(offer?.Amount == 12.34m && offer.Description.Contains(Labels.T("Gift")) &&
-                    list.Name == "RPG" && list.Edition == "Early Access" && list.Platform == "Todas", locale + " persisted selection");
+                Check(list.Name == "RPG" && list.Edition == "Early Access" && list.Platform == "Todas", locale + " migration");
                 var panel = new WatchView(null);
                 panel.Update(prefs.Lists.ToList(), new System.Collections.Generic.List<WatchRow>(), "", false, prefs.Columns);
                 var dock = (DockPanel)panel.Content;
@@ -99,7 +87,7 @@ internal static partial class Integration
                     .SelectMany(w => w.Children.OfType<Button>()).First();
                 var title = dock.Children.OfType<DataGrid>().Single().Columns[0].Header;
                 Check((string)action.Content == refresh[i] && (string)title == Labels.T("Title") &&
-                    Labels.Format("Deal", "Demo", 12.34m, Labels.T("Annual"), 10m, offer.Description).Contains("Demo") &&
+                    Labels.Format("Deal", "Demo", 12.34m, Labels.T("Annual"), 10m, Labels.T("PriceHint")).Contains("Demo") &&
                     Labels.Format("Paused", DateTime.Now).Length > 0, locale + " panel and notifications");
             }
         }

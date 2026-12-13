@@ -19,6 +19,7 @@ namespace AllKeyShopPriceWatcher
         public decimal Margin { get; set; } = 10;
         public decimal AbsoluteMargin { get; set; }
         public int Interval { get; set; }
+        // Retain legacy filter preferences when saving an existing configuration.
         public string Platform { get; set; } = "Todas";
         public string Region { get; set; } = "Todas";
         public string Edition { get; set; } = "Todas";
@@ -32,18 +33,13 @@ namespace AllKeyShopPriceWatcher
         public int GamesPerHour { get; set; } = 30;
         public int RequestDelaySeconds { get; set; } = 10;
         public int TimeoutSeconds { get; set; } = 25;
-        public int ListCacheMinutes { get; set; } = 10;
-        public int HistoryHours { get; set; } = 72;
         public int PauseMinutes { get; set; } = 30;
         public int MaxPauseMinutes { get; set; } = 480;
-        public bool PrioritizeDrops { get; set; } = true;
         public bool ProgressivePause { get; set; } = true;
 
         internal bool IsValid() =>
             GamesPerHour >= 0 && RequestDelaySeconds >= 0 && RequestDelaySeconds <= 3600 &&
             TimeoutSeconds >= 1 && TimeoutSeconds <= 3600 &&
-            ListCacheMinutes >= 0 && ListCacheMinutes <= 10080 &&
-            HistoryHours >= 1 && HistoryHours <= 8760 &&
             PauseMinutes >= 1 && PauseMinutes <= 10080 &&
             MaxPauseMinutes >= PauseMinutes && MaxPauseMinutes <= 10080;
     }

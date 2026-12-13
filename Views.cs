@@ -88,37 +88,8 @@ namespace AllKeyShopPriceWatcher
             lists.Columns.Add(Column(T("Margin"), nameof(WatchList.Margin), 80, true));
             lists.Columns.Add(Column(T("Absolute"), nameof(WatchList.AbsoluteMargin), 80, true));
             lists.Columns.Add(Column(T("Minutes"), nameof(WatchList.Interval), 75, true));
-            lists.Columns.Add(new DataGridComboBoxColumn
-            {
-                Header = T("Sellers"),
-                ItemsSource = SellerOption.Options,
-                DisplayMemberPath = nameof(SellerOption.Label),
-                SelectedValuePath = nameof(SellerOption.Value),
-                SelectedValueBinding = Edit(nameof(WatchList.Sellers)),
-                Width = 175
-            });
             lists.IsSynchronizedWithCurrentItem = false;
             layout.Children.Add(lists);
-            var filters = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
-            filters.DataContext = null;
-            filters.Children.Add(Choice(T("Compare"), nameof(WatchList.AnnualLow),
-                new[] { new { Label = T("Low"), Value = false }, new { Label = T("Annual"), Value = true } }));
-            filters.Children.Add(Choice(T("Platform"), nameof(WatchList.Platform), new[] {
-                "Todas", "Steam", "GOG", "Epic Games", "Windows", "Xbox/PC", "Xbox", "Ubisoft Connect", "Editor" }));
-            filters.Children.Add(Choice(T("Region"), nameof(WatchList.Region), new[] {
-                "Todas", "Global + Europa", "Global", "Europa", "España", "ROW" }));
-            filters.Children.Add(Choice(T("Edition"), nameof(WatchList.Edition), new[] {
-                "Todas", "Standard", "Deluxe", "Ultimate", "Early Access", "Uncut", "Bundle" }, true));
-            filters.Children.Add(Check(T("Gifts"), nameof(WatchList.IncludeGifts)));
-            layout.Children.Add(new TextBlock { Text = T("Filters"), FontWeight = FontWeights.SemiBold,
-                Margin = new Thickness(0, 12, 0, 0) });
-            layout.Children.Add(filters);
-            lists.SelectionChanged += (_, __) =>
-            {
-                filters.DataContext = lists.SelectedItem;
-                filters.IsEnabled = lists.SelectedItem != null;
-            };
-            filters.IsEnabled = false;
             layout.Children.Add(new TextBlock
             {
                 Text = T("EditHint") + " " + T("PriceHint"),
@@ -137,11 +108,8 @@ namespace AllKeyShopPriceWatcher
             AddNumber(nameof(NetworkOptions.GamesPerHour));
             AddNumber(nameof(NetworkOptions.RequestDelaySeconds));
             AddNumber(nameof(NetworkOptions.TimeoutSeconds));
-            AddNumber(nameof(NetworkOptions.ListCacheMinutes));
-            AddNumber(nameof(NetworkOptions.HistoryHours));
             AddNumber(nameof(NetworkOptions.PauseMinutes));
             AddNumber(nameof(NetworkOptions.MaxPauseMinutes));
-            networkPanel.Children.Add(Check(T("PrioritizeDrops"), nameof(NetworkOptions.PrioritizeDrops)));
             networkPanel.Children.Add(Check(T("ProgressivePause"), nameof(NetworkOptions.ProgressivePause)));
             networkPanel.Children.Add(Button(T("ResetNetwork"), () =>
             {
@@ -189,33 +157,6 @@ namespace AllKeyShopPriceWatcher
             networkPanel.DataContext = ((Preferences)DataContext).Network;
             lists.ItemsSource = ((Preferences)DataContext).Lists;
             if (lists.SelectedIndex < 0 && lists.Items.Count > 0) lists.SelectedIndex = 0;
-        }
-
-        private static FrameworkElement Choice(string caption, string property, System.Collections.IEnumerable values,
-            bool editable = false)
-        {
-            var panel = new StackPanel { Margin = new Thickness(0, 0, 12, 8) };
-            panel.Children.Add(new TextBlock { Text = caption });
-            var box = new ComboBox { MinWidth = 145, IsEditable = editable };
-            var binding = Edit(property);
-            if (editable)
-            {
-                var editions = (string[])values;
-                box.ItemsSource = editions.Select(FilterLabel).ToArray();
-                binding.Converter = new EditionConverter(editions);
-                box.SetBinding(ComboBox.TextProperty, binding);
-            }
-            else
-            {
-                box.ItemsSource = values is string[] options
-                    ? options.Select(value => new { Value = value, Label = FilterLabel(value) }).ToArray()
-                    : values;
-                box.DisplayMemberPath = "Label";
-                box.SelectedValuePath = "Value";
-                box.SetBinding(ComboBox.SelectedValueProperty, binding);
-            }
-            panel.Children.Add(box);
-            return panel;
         }
 
         internal bool Commit() => lists.CommitEdit(DataGridEditingUnit.Cell, true) &&
@@ -277,23 +218,12 @@ namespace AllKeyShopPriceWatcher
             return button;
         }
 
-        public sealed class SellerOption
-        {
-            public SellerScope Value { get; set; }
-            public string Label { get; set; }
-            public static SellerOption[] Options => new[]
-            {
-                new SellerOption { Value = SellerScope.All, Label = T("AllSellers") },
-                new SellerOption { Value = SellerScope.Official, Label = T("Official") },
-                new SellerOption { Value = SellerScope.Resellers, Label = T("Resellers") }
-            };
-        }
     }
 
     internal sealed class WatchRow
     {
         internal WatchRow(WatchList list, ListSnapshot snapshot, WishlistGame game, GamePrices prices,
-            HashSet<string> owned, int interval, bool stale, int historyHours = 72)
+            HashSet<string> owned, int interval, bool stale, DateTime now)
         {
             ListId = list.Id;
             ListName = list.Name;
@@ -301,37 +231,20 @@ namespace AllKeyShopPriceWatcher
             Url = game.Url;
             Owned = owned.Contains(OfferRules.TitleKey(game.Name));
             Excluded = list.IgnoreOwned && Owned;
-            var current = prices?.Current(list);
-            var history = prices?.Low(list, false);
-            var annual = prices?.Low(list, true);
-            var low = list.AnnualLow ? annual : history;
-            AnnualAmount = annual?.Amount;
-            Variant = current?.Description ?? "—";
-            Reference = list.AnnualLow ? T("Annual") : T("Low");
-            ReferenceDetails = Reference + " · " + (low?.Description ?? T("NoPoints")) +
-                " · " + (low?.Merchant ?? "—") + " · " + (low?.Date.ToLocalTime().ToString("g") ?? "—");
-            OfficialAmount = prices?.Current(list, true)?.Amount;
+            var current = game.ListPrice();
+            var low = prices?.Minimum(now);
             CurrentAmount = current?.Amount;
-            LowAmount = history?.Amount;
+            AnnualAmount = low?.Amount;
             Difference = low?.Amount > 0 ? (CurrentAmount - low.Amount) / low.Amount : null;
-            SavingsRate = OfficialAmount > 0 ? (OfficialAmount - CurrentAmount) / OfficialAmount : null;
-            var changed = prices?.Changed(game) == true;
-            var fresh = !stale && !changed && prices != null && !prices.NeedsHistory(DateTime.UtcNow, historyHours) &&
-                prices.Fetched >= DateTime.UtcNow.AddMinutes(-interval - 15);
-            var stillListed = !stale && !changed && prices?.HasBaseline == true &&
-                game.PublishedPrice.HasValue && current?.Amount == game.PublishedPrice &&
-                snapshot.Fetched >= DateTime.UtcNow.AddMinutes(-interval - 15) && !prices.NeedsHistory(DateTime.UtcNow, historyHours);
-            Interesting = (fresh || stillListed) && !Excluded && OfferRules.IsOffer(list, current, low);
-            Observed = current?.Date.ToLocalTime().ToString("g") ?? "—";
+            Observed = snapshot.Fetched.ToLocalTime().ToString("g");
             HistoricalDate = low?.Date.ToLocalTime().ToString("g") ?? "—";
-            Merchant = current?.Merchant ?? "—";
-            PublishedAmount = game.PublishedPrice;
-            Published = Money(game.PublishedPrice);
-            var provisional = game.PublishedPrice.HasValue ? Format("ListPrice", Published) + " · " : "";
-            Status = Excluded ? T("Owned") : Interesting ? (fresh ? T("InRange") : T("InRange") + " · " + T("Cache")) :
-                game.Id == null ? T("NoId") : prices == null ? provisional + (stale ? T("Cache") : T("Pending")) :
-                changed ? provisional + T("Unverified") : !fresh ? provisional + T("Cache") : current == null && low == null ? T("NoData") :
-                current == null ? T("NoOffer") : low == null ? T("NoLow") : "";
+            ReferenceDetails = T("Annual") + " · " + HistoricalDate + " · " + T("PriceHint");
+            var fresh = !stale && snapshot.Fetched >= now.AddMinutes(-interval - 15);
+            Interesting = fresh && !Excluded && OfferRules.IsOffer(list, current, low);
+            Status = Excluded ? T("Owned") : game.Id == null ? T("NoId") :
+                !fresh ? T("Cache") : current == null ? T("NoData") :
+                prices == null || prices.NeedsAnnual(now) ? T("Pending") :
+                low == null ? T("NoLow") : Interesting ? T("InRange") : "";
         }
 
         internal Guid ListId { get; }
@@ -341,26 +254,15 @@ namespace AllKeyShopPriceWatcher
         internal bool Interesting { get; }
         public string Name { get; }
         public string ListName { get; }
-        public decimal? OfficialAmount { get; }
         public decimal? CurrentAmount { get; }
-        public string Variant { get; }
-        public string Reference { get; }
         public string ReferenceDetails { get; }
         public decimal? AnnualAmount { get; }
         public string Annual => Money(AnnualAmount);
         public decimal? Difference { get; }
         public string Distance => Difference?.ToString("+0.# %;-0.# %;0 %") ?? "—";
-        public decimal? LowAmount { get; }
-        public decimal? SavingsRate { get; }
-        public string Official => Money(OfficialAmount);
         public string Current => Money(CurrentAmount);
-        public string Low => Money(LowAmount);
-        public string Discount => SavingsRate?.ToString("0.# %") ?? "—";
-        public string Merchant { get; }
         public string Observed { get; }
         public string HistoricalDate { get; }
-        public decimal? PublishedAmount { get; }
-        public string Published { get; }
         public string Status { get; }
         private static string Money(decimal? price) => price.HasValue ? price.Value.ToString("N2") + " €" : "—";
     }
@@ -391,20 +293,13 @@ namespace AllKeyShopPriceWatcher
         private static readonly ColumnDefinition[] Definitions =
         {
             new ColumnDefinition("game", "Title", nameof(WatchRow.Name), 245),
-            new ColumnDefinition("official", "StorePrice", nameof(WatchRow.Official), 100, nameof(WatchRow.OfficialAmount)),
-            new ColumnDefinition("current", "Card", nameof(WatchRow.Current), 130, nameof(WatchRow.CurrentAmount)),
-            new ColumnDefinition("low", "Low", nameof(WatchRow.Low), 115, nameof(WatchRow.LowAmount)),
+            new ColumnDefinition("current", "Published", nameof(WatchRow.Current), 145, nameof(WatchRow.CurrentAmount)),
             new ColumnDefinition("annual", "Annual", nameof(WatchRow.Annual), 105, nameof(WatchRow.AnnualAmount)),
             new ColumnDefinition("distance", "AboveLow", nameof(WatchRow.Distance), 110, nameof(WatchRow.Difference)),
-            new ColumnDefinition("variant", "Offer", nameof(WatchRow.Variant), 225),
-            new ColumnDefinition("reference", "Compare", nameof(WatchRow.Reference), 125, visible: false),
-            new ColumnDefinition("discount", "Discount", nameof(WatchRow.Discount), 95, nameof(WatchRow.SavingsRate)),
-            new ColumnDefinition("merchant", "Shop", nameof(WatchRow.Merchant), 140),
             new ColumnDefinition("observed", "Observed", nameof(WatchRow.Observed), 140),
             new ColumnDefinition("low-date", "LowDate", nameof(WatchRow.HistoricalDate), 140),
             new ColumnDefinition("status", "Status", nameof(WatchRow.Status), 215),
-            new ColumnDefinition("list", "List", nameof(WatchRow.ListName), 140, visible: false),
-            new ColumnDefinition("published", "Published", nameof(WatchRow.Published), 135, nameof(WatchRow.PublishedAmount), visible: false)
+            new ColumnDefinition("list", "List", nameof(WatchRow.ListName), 140, visible: false)
         };
 
         internal static string ColumnLabel(string id) => Definitions.FirstOrDefault(column => column.Id == id)?.Label;
@@ -418,14 +313,11 @@ namespace AllKeyShopPriceWatcher
                 .Concat(Definitions.Where(column => seen.Add(column.Id))
                     .Select(column => new ColumnPreference { Id = column.Id, Visible = column.Visible }));
             var result = new System.Collections.ObjectModel.ObservableCollection<ColumnPreference>(ordered);
-            // Keep the new reference columns next to the original minimum when upgrading a saved layout.
-            if (saved != null && !saved.Any(c => c?.Id == "annual"))
-            {
-                var index = result.IndexOf(result.First(c => c.Id == "low"));
-                result.Move(result.IndexOf(result.First(c => c.Id == "annual")), index + 1);
-                if (!saved.Any(c => c?.Id == "distance"))
-                    result.Move(result.IndexOf(result.First(c => c.Id == "distance")), index + 2);
-            }
+            // Migrate old layouts which had separate card and published price columns.
+            if (saved != null && saved.Any(c => c?.Id == "published" && c.Visible))
+                result.First(c => c.Id == "current").Visible = true;
+            if (!result.Any(c => c.Visible))
+                foreach (var column in result) column.Visible = column.Id != "list";
             return result;
         }
 
@@ -564,12 +456,6 @@ namespace AllKeyShopPriceWatcher
                     column.ElementStyle = new Style(typeof(TextBlock), DataGridTextColumn.DefaultElementStyle);
                     column.ElementStyle.Setters.Add(new Setter(ToolTipService.ToolTipProperty, new Binding(nameof(WatchRow.ReferenceDetails))));
                 }
-                if (id == "discount")
-                    column.Header = new TextBlock
-                    {
-                        Text = definition.Label,
-                        ToolTip = T("SavingsTip")
-                    };
                 grid.Columns.Add(column);
             }
             visibleColumns = ids;

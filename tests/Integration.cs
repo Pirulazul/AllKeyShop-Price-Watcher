@@ -103,8 +103,8 @@ internal static partial class Integration
             settings.Draft.Network = new NetworkOptions
             {
                 GamesPerHour = 4, RequestDelaySeconds = 7, TimeoutSeconds = 33,
-                ListCacheMinutes = 8, HistoryHours = 70, PauseMinutes = 12,
-                MaxPauseMinutes = 99, ProgressivePause = false, PrioritizeDrops = false
+                PauseMinutes = 12,
+                MaxPauseMinutes = 99, ProgressivePause = false
             };
             limits.Pause(now, null, settings.Draft.Network);
             Check(limits.RetryAfter == now.AddMinutes(12), "Pausa fija");
@@ -112,34 +112,34 @@ internal static partial class Integration
             settings.Draft.Lists.Add(new WatchList { Name = "Otra lista", Url = Program.Example, IgnoreOwned = true });
             settings.Draft.Lists[0].Margin = 0;
             settings.Draft.Lists[1].Margin = 10;
-            settings.Draft.Columns.Move(settings.Draft.Columns.ToList().FindIndex(c => c.Id == "discount"), 0);
-            settings.Draft.Columns.Single(column => column.Id == "low").Visible = false;
+            settings.Draft.Columns.Move(settings.Draft.Columns.ToList().FindIndex(c => c.Id == "observed"), 0);
+            settings.Draft.Columns.Single(column => column.Id == "low-date").Visible = false;
             settings.EndEdit();
             plugin.GetSidebarItems().Single().Opened();
             await plugin.RefreshAsync(null, true);
-            Check(handler.PriceRequests == 1 && handler.Pages == 1 && handler.ListRequests == 1 && messages.Count == 1,
+            Check(handler.PriceRequests == 1 && handler.Pages == 0 && handler.ListRequests == 1 && messages.Count == 1,
                 "Dos listas, una petición por recurso y márgenes independientes");
             await plugin.RefreshAsync(null, true);
-            Check(messages.Count == 1 && handler.ListRequests == 1 && handler.Pages == 1, "La segunda actualización reutiliza la caché");
+            Check(messages.Count == 1 && handler.ListRequests == 2 && handler.Pages == 0, "La segunda actualización reutiliza la caché");
 
             plugin.OnApplicationStopped(new OnApplicationStoppedEventArgs());
             handler = new Quotes();
             plugin = new PriceWatcher(api, new AllKeyShopClient(handler), () => now);
             var saved = ((WatchSettings)plugin.GetSettings(false)).Current.Network;
             Check(saved.GamesPerHour == 4 && saved.RequestDelaySeconds == 7 && saved.TimeoutSeconds == 33 &&
-                saved.ListCacheMinutes == 8 && saved.HistoryHours == 70 && saved.PauseMinutes == 12 &&
-                saved.MaxPauseMinutes == 99 && !saved.ProgressivePause && !saved.PrioritizeDrops,
-                "Las nueve opciones se conservan al reiniciar");
+                saved.PauseMinutes == 12 &&
+                saved.MaxPauseMinutes == 99 && !saved.ProgressivePause,
+                "Las opciones de red se conservan al reiniciar");
             var restoredColumns = ((WatchSettings)plugin.GetSettings(false)).Current.Columns;
-            Check(restoredColumns.First().Id == "discount" && !restoredColumns.Single(column => column.Id == "low").Visible,
+            Check(restoredColumns.First().Id == "observed" && !restoredColumns.Single(column => column.Id == "low-date").Visible,
                 "La configuración de columnas se conserva al reiniciar");
             await plugin.RefreshAsync(null, true);
-            Check(messages.Count == 1 && handler.ListRequests == 0 && handler.Pages == 0, "Caché y deduplicación tras reiniciar");
+            Check(messages.Count == 1 && handler.ListRequests == 1 && handler.Pages == 0, "Caché y deduplicación tras reiniciar");
             now = now.AddHours(1);
             handler.Amount = 12;
             await plugin.RefreshAsync(null, true);
             Check(messages.Count == 1, "Salir del margen no notifica");
-            Check(handler.PriceRequests == 0 && handler.Pages == 1, "El cambio de precio reutiliza el histórico");
+            Check(handler.PriceRequests == 0 && handler.Pages == 0, "El cambio de precio reutiliza el histórico");
             now = now.AddHours(1);
             handler.Amount = 10.5m;
             await plugin.RefreshAsync(null, true);
@@ -181,7 +181,7 @@ internal static partial class Integration
             await plugin.RefreshAsync(null, false, atStartup: true);
             Check(handler.ListRequests == ++requests, "El arranque puede actualizar las listas pausadas");
             await plugin.RefreshAsync(null, true);
-            Check(handler.ListRequests == requests, "La actualización manual respeta la caché");
+            Check(handler.ListRequests == ++requests, "La actualización manual vuelve a leer la lista");
 
             settings.BeginEdit();
             settings.Draft.Lists[0].Url = "https://www.allkeyshop.com/blog/list/demo/1/";
@@ -203,27 +203,40 @@ internal static partial class Integration
             now = now.AddHours(1);
             var baseline = handler.Total;
             await plugin.RefreshAsync(null, true);
-            Check(handler.Total - baseline == 10, "54 juegos, primera pasada: 2 páginas y 4 pares de detalle");
+            Check(handler.Total - baseline == 6 && handler.Pages == 0, "54 juegos, 2 páginas y 4 históricos");
             plugin.OnApplicationStopped(new OnApplicationStoppedEventArgs());
             handler = new Quotes { Bulk = true, Amount = 10 };
             plugin = new PriceWatcher(api, new AllKeyShopClient(handler), () => now);
             await plugin.RefreshAsync(null, true);
-            Check(handler.Total == 0, "El límite de cuatro juegos persiste tras reiniciar");
-            for (var n = 1; n <= 13; n++)
-            {
-                now = now.AddHours(1);
-                await plugin.RefreshAsync(null, true);
-            }
-            Check(handler.PriceRequests == 50 && handler.Pages == 50, "Rotación completa sin repetir juegos");
+            Check(handler.Total == 2, "Al reiniciar se lee la lista y se conserva el límite");
+            settings = (WatchSettings)plugin.GetSettings(false);
+            settings.BeginEdit();
+            settings.Draft.Network.GamesPerHour = 0;
+            settings.Draft.UseGeneralInterval = false;
+            settings.EndEdit();
+            await plugin.RefreshAsync(null, false, historyOnly: true);
+            Check(handler.PriceRequests == 50 && handler.Pages == 0 && handler.ListRequests == 2, "Solo los 50 históricos que faltan");
             baseline = handler.Total;
-            now = now.AddHours(1);
-            await plugin.RefreshAsync(null, true);
-            Check(handler.Total - baseline == 2, "54 juegos sin cambios: solo dos páginas");
-            baseline = handler.Total;
+            await plugin.RefreshAsync(null, false, historyOnly: true);
+            Check(handler.Total == baseline, "Espera una hora después de completar los históricos");
             handler.Amount = 8;
-            now = now.AddHours(1);
             await plugin.RefreshAsync(null, true);
-            Check(handler.Total - baseline == 3 && handler.PriceRequests == 50, "Una bajada: dos páginas y una ficha");
+            Check(handler.Total - baseline == 2, "Una bajada solo descarga las dos páginas");
+            baseline = handler.Total;
+            now = now.AddHours(1);
+            await plugin.RefreshAsync(null, false, historyOnly: true);
+            Check(handler.Total - baseline == 5 && handler.PriceRequests == 55, "Rotación de cinco sin leer listas");
+            await plugin.RefreshAsync(null, false, historyOnly: true);
+            Check(handler.Total - baseline == 5, "No repite la rotación en la misma hora");
+            plugin.OnApplicationStopped(new OnApplicationStoppedEventArgs());
+            handler = new Quotes { Bulk = true };
+            plugin = new PriceWatcher(api, new AllKeyShopClient(handler), () => now);
+            await plugin.RefreshAsync(null, false, historyOnly: true);
+            Check(handler.Total == 0, "La hora de rotación persiste tras reiniciar");
+            now = now.AddHours(1);
+            await plugin.RefreshAsync(null, false, historyOnly: true);
+            Check(handler.Total == 5 && handler.HistoryIds.SequenceEqual(new[] { "6", "7", "8", "9", "10" }),
+                "Segundo turno por antigüedad sin repetir");
             handler.Block = true;
             baseline = handler.Total;
             now = now.AddHours(1);
@@ -231,19 +244,13 @@ internal static partial class Integration
             now = now.AddHours(1);
             await plugin.RefreshAsync(null, true);
             Check(handler.Total - baseline == 1, "HTTP 429 detiene la descarga y respeta Retry-After");
-            settings = (WatchSettings)plugin.GetSettings(false);
-            settings.BeginEdit();
-            settings.Draft.Network.GamesPerHour = 0;
-            settings.Draft.Network.ListCacheMinutes = 0;
-            settings.Draft.Network.HistoryHours = 1;
-            settings.EndEdit();
             handler.Block = false;
             await plugin.RefreshAsync(null, true);
             Check(handler.Total - baseline == 1, "Sin límite también respeta Retry-After");
             now = now.AddHours(4);
             baseline = handler.Total;
             await plugin.RefreshAsync(null, true);
-            Check(handler.Total - baseline == 110, "Sin límite renueva 54 fichas e históricos en una pasada");
+            Check(handler.Total - baseline == 2, "Sin cambios tras el bloqueo solo pide las listas");
             baseline = handler.Total;
             await plugin.RefreshAsync(null, true);
             Check(handler.Total - baseline == 2, "Caché de listas desactivada sin repetir detalles");
@@ -284,6 +291,7 @@ internal static partial class Integration
         internal bool Fail;
         internal int ListRequests;
         internal int PriceRequests;
+        internal readonly List<string> HistoryIds = new List<string>();
         internal int Pages;
         internal bool Bulk, Block;
         internal int Total => Pages + ListRequests + PriceRequests;
@@ -293,19 +301,12 @@ internal static partial class Integration
             if (request.RequestUri.AbsolutePath.StartsWith("/blog/demo/"))
             {
                 Pages++;
-                if (Fail) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
-                var id = Bulk ? request.RequestUri.Segments.Last().Trim('/') : "698";
-                return Result("productId = " + id + "\nvar gamePageTrans = " + Newtonsoft.Json.JsonConvert.SerializeObject(new
-                {
-                    prices = new[] { new { id = 100, account = false, priceCard = Amount, isOfficial = true,
-                        allowCard = true, dispo = 1, merchantName = "Demo", region = "1", edition = "1", activationPlatform = "steam" } },
-                    regions = new Dictionary<string, object> { ["1"] = new { filter_name = "STEAM GLOBAL" } },
-                    editions = new Dictionary<string, object> { ["1"] = new { name = "Standard" } }
-                }) + ";");
+                throw new Exception("Consulta inesperada a la ficha");
             }
             if (request.RequestUri.AbsolutePath.StartsWith("/blog/"))
             {
                 ListRequests++;
+                if (Fail) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
                 if (Block)
                 {
                     var response = new HttpResponseMessage((HttpStatusCode)429);
@@ -327,6 +328,7 @@ internal static partial class Integration
 <div data-metacritic data-product-id='698'></div></article></div></div>".Replace("AMOUNT", Amount.ToString(CultureInfo.InvariantCulture)));
             }
 
+            HistoryIds.Add(request.RequestUri.Query.Split('=')[1].Split('&')[0]);
             PriceRequests++;
             if (Fail) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
             var stamp = DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
