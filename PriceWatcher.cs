@@ -217,6 +217,7 @@ namespace AllKeyShopPriceWatcher
                             var games = await client.WishlistAsync(url, token);
                             if (preferences != settings.Current) break;
                             snapshot = new ListSnapshot { AnnualTracking = true, Url = url, Games = games, Fetched = utcNow() };
+                            state.Observe(snapshot);
                             pagesRead++;
                             snapshots[url] = snapshot;
                         }
@@ -251,9 +252,8 @@ namespace AllKeyShopPriceWatcher
                     try
                     {
                         var prices = await client.AnnualAsync(game.Id, utcNow(), token);
-                        prices.HistoryFetched = prices.Fetched = utcNow();
-                        state.NextRotation = prices.HistoryFetched.AddHours(1);
-                        state.Prices[game.Id] = prices;
+                        state.PricesFor(game.Id).MergeHistory(prices, utcNow());
+                        state.NextRotation = utcNow().AddHours(1);
                         unavailable.Remove(game.Id);
                         checkedGames++;
                         pending--;
@@ -360,7 +360,7 @@ namespace AllKeyShopPriceWatcher
         {
             var current = game.ListPrice();
             var low = prices.Minimum(now);
-            if (current == null || low == null) return;
+            if (current == null || low == null || prices.NeedsAnnual(now)) return;
             var key = OfferRules.AlertKey(game);
             if (!OfferRules.IsOffer(list, current, low))
             {

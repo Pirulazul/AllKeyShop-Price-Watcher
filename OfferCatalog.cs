@@ -15,13 +15,38 @@ namespace AllKeyShopPriceWatcher
         public bool EmptyHistory { get; set; }
         internal DateTime Checked => HistoryFetched == default ? Fetched : HistoryFetched;
 
-        internal PricePoint Minimum(DateTime now) => Annual
+        // Keep one observed low per UTC day so the next price survives a rolling-window expiry.
+        public List<PricePoint> DailyLows { get; set; } = new List<PricePoint>();
+
+        internal void Observe(decimal? price, DateTime date)
+        {
+            if (!(price > 0)) return;
+            DailyLows.RemoveAll(p => p.Date < date.Date.AddYears(-1));
+            var today = DailyLows.FirstOrDefault(p => p.Date.Date == date.Date);
+            if (today == null)
+                DailyLows.Add(new PricePoint { Amount = price.Value, Date = date });
+            else if (price.Value < today.Amount)
+            {
+                today.Amount = price.Value;
+                today.Date = date;
+            }
+        }
+
+        internal void MergeHistory(GamePrices history, DateTime now)
+        {
+            HistoryFetched = Fetched = now;
+            EmptyHistory = history.EmptyHistory;
+            Annual = Annual.Concat(history.Annual).Where(p => p.Date >= now.Date.AddYears(-1))
+                .GroupBy(p => p.Date.Date).Select(day => day.OrderBy(p => p.Amount).First()).ToList();
+        }
+
+        internal PricePoint Minimum(DateTime now) => Checked == default ? null : Annual.Concat(DailyLows)
             .Where(p => p.Amount > 0 && p.Date >= now.Date.AddYears(-1) && p.Date <= now.AddMinutes(10))
             .OrderBy(p => p.Amount).ThenByDescending(p => p.Date).FirstOrDefault();
 
         internal bool NeedsAnnual(DateTime now) =>
             Checked == default || Checked.Date < now.Date.AddYears(-1) ||
-            (!EmptyHistory && Minimum(now) == null);
+            (!EmptyHistory && !Annual.Any(p => p.Amount > 0 && p.Date >= now.Date.AddYears(-1)));
     }
 
     public sealed partial class AllKeyShopClient

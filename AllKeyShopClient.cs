@@ -19,6 +19,11 @@ namespace AllKeyShopPriceWatcher
         public string Name { get; set; }
         public string Url { get; set; }
         public decimal? PublishedPrice { get; set; }
+        public decimal? OfficialPrice { get; set; }
+        public string OfficialStore { get; set; }
+        public int? DiscountPercent { get; set; }
+        public int? Metacritic { get; set; }
+
         internal PricePoint ListPrice() => PublishedPrice > 0 ? new PricePoint { Amount = PublishedPrice.Value } : null;
     }
 
@@ -53,7 +58,7 @@ namespace AllKeyShopPriceWatcher
                 Timeout = System.Threading.Timeout.InfiniteTimeSpan,
                 MaxResponseContentBufferSize = 32 * 1024 * 1024
             };
-            http.DefaultRequestHeaders.UserAgent.ParseAdd("Playnite-AllKeyShop-Price-Watcher/0.2.5");
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("Playnite-AllKeyShop-Price-Watcher/0.2.6");
         }
 
         public static string NormalizeList(string value)
@@ -93,7 +98,7 @@ namespace AllKeyShopPriceWatcher
                 {
                     var title = row.QuerySelector("a.akswl-row__title");
                     var link = title?.GetAttribute("href");
-                    var id = row.QuerySelector("[data-metacritic][data-product-id]")?.GetAttribute("data-product-id");
+                    var id = row.QuerySelector("[data-product-id]")?.GetAttribute("data-product-id");
                     if (string.IsNullOrEmpty(id))
                     {
                         var image = row.QuerySelector(".akswl-row__capsule img")?.GetAttribute("src") ?? "";
@@ -110,13 +115,21 @@ namespace AllKeyShopPriceWatcher
                     else
                         id = null;
 
-                    var published = row.QuerySelector(".game-best-price")?.TextContent ?? "";
+                    var published = ReadEuroPrice(row, ".game-best-price", "data-price");
+                    var official = ReadEuroPrice(row, ".game-best-official-price", "data-official");
+                    var store = row.QuerySelector(".akswl-row__official .akswl-chip")?.TextContent.Trim();
+                    var score = row.QuerySelector(".game-metacritic [data-metacritic]")?.TextContent.Trim();
                     games.Add(row.GetAttribute("data-game-id") ?? gameUrl.AbsoluteUri, new WishlistGame
                     {
                         Id = id,
                         Name = title.TextContent.Trim(),
                         Url = gameUrl.AbsoluteUri,
-                        PublishedPrice = published.Contains("€") && !published.Contains("--") ? ParseAmount(row.GetAttribute("data-price")) : null
+                        PublishedPrice = published,
+                        OfficialPrice = official,
+                        OfficialStore = official.HasValue && !string.IsNullOrWhiteSpace(store) ? store : null,
+                        DiscountPercent = published.HasValue && official.HasValue
+                            ? ReadPercentage(row.GetAttribute("data-discount")) : null,
+                        Metacritic = ReadPercentage(score)
                     });
                 }
 
@@ -134,6 +147,17 @@ namespace AllKeyShopPriceWatcher
 
             throw new InvalidDataException("La paginación no terminó correctamente.");
         }
+
+        private static decimal? ReadEuroPrice(AngleSharp.Dom.IElement row, string selector, string attribute)
+        {
+            var text = row.QuerySelector(selector)?.TextContent ?? "";
+            var amount = ParseAmount(row.GetAttribute(attribute));
+            return text.Contains("€") && !text.Contains("--") && amount > 0 ? amount : null;
+        }
+
+        private static int? ReadPercentage(string value) =>
+            int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var number) &&
+            number >= 0 && number <= 100 ? number : (int?)null;
 
         public async Task<GamePrices> AnnualAsync(string id, DateTime now, CancellationToken token)
         {

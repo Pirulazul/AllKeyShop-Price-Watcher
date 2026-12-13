@@ -69,15 +69,15 @@
     <sys:String x:Key="LOCAKSWatcherTitle">Game title</sys:String>
     <sys:String x:Key="LOCAKSWatcherStorePrice">Official price</sys:String>
     <sys:String x:Key="LOCAKSWatcherCard">Card price</sys:String>
-    <sys:String x:Key="LOCAKSWatcherAboveLow">Above low</sys:String>
+    <sys:String x:Key="LOCAKSWatcherAboveLow">Above low %</sys:String>
     <sys:String x:Key="LOCAKSWatcherOffer">Offer</sys:String>
-    <sys:String x:Key="LOCAKSWatcherDiscount">Discount</sys:String>
+    <sys:String x:Key="LOCAKSWatcherDiscount">Discount %</sys:String>
     <sys:String x:Key="LOCAKSWatcherShop">Store</sys:String>
-    <sys:String x:Key="LOCAKSWatcherObserved">Last seen</sys:String>
-    <sys:String x:Key="LOCAKSWatcherLowDate">Reference date</sys:String>
+    <sys:String x:Key="LOCAKSWatcherObserved">Last update</sys:String>
+    <sys:String x:Key="LOCAKSWatcherLowDate">Low date</sys:String>
     <sys:String x:Key="LOCAKSWatcherStatus">Status</sys:String>
     <sys:String x:Key="LOCAKSWatcherList">List</sys:String>
-    <sys:String x:Key="LOCAKSWatcherPublished">Listed price</sys:String>
+    <sys:String x:Key="LOCAKSWatcherPublished">Current price</sys:String>
     <sys:String x:Key="LOCAKSWatcherDealsOnly">Deals only</sys:String>
     <sys:String x:Key="LOCAKSWatcherIgnored">Show ignored games</sys:String>
     <sys:String x:Key="LOCAKSWatcherSearch">Search games</sys:String>
@@ -131,4 +131,8 @@
     <sys:String x:Key="LOCAKSWatcherProgressivePause">Double the pause after each consecutive error up to the maximum</sys:String>
     <sys:String x:Key="LOCAKSWatcherResetNetwork">Reset advanced options</sys:String>
     <sys:String x:Key="LOCAKSWatcherBadNetwork">Check advanced ranges. The maximum pause must be at least the initial pause.</sys:String>
+    <sys:String x:Key="LOCAKSWatcherOfficialStore">Official store</sys:String>
+    <sys:String x:Key="LOCAKSWatcherSavings">Savings €</sys:String>
+    <sys:String x:Key="LOCAKSWatcherDifference">Difference €</sys:String>
+    <sys:String x:Key="LOCAKSWatcherMetacritic">Metacritic</sys:String>
 </ResourceDictionary>

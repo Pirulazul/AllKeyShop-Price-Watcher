@@ -234,13 +234,17 @@ namespace AllKeyShopPriceWatcher
             var current = game.ListPrice();
             var low = prices?.Minimum(now);
             CurrentAmount = current?.Amount;
+            OfficialAmount = game.OfficialPrice;
+            OfficialStore = game.OfficialStore ?? "—";
+            DiscountPercent = game.DiscountPercent;
+            MetacriticScore = game.Metacritic;
             AnnualAmount = low?.Amount;
             Difference = low?.Amount > 0 ? (CurrentAmount - low.Amount) / low.Amount : null;
-            Observed = snapshot.Fetched.ToLocalTime().ToString("g");
-            HistoricalDate = low?.Date.ToLocalTime().ToString("g") ?? "—";
+            ObservedAt = snapshot.Fetched;
+            MinimumAt = low?.Date;
             ReferenceDetails = T("Annual") + " · " + HistoricalDate + " · " + T("PriceHint");
             var fresh = !stale && snapshot.Fetched >= now.AddMinutes(-interval - 15);
-            Interesting = fresh && !Excluded && OfferRules.IsOffer(list, current, low);
+            Interesting = fresh && !Excluded && prices?.NeedsAnnual(now) == false && OfferRules.IsOffer(list, current, low);
             Status = Excluded ? T("Owned") : game.Id == null ? T("NoId") :
                 !fresh ? T("Cache") : current == null ? T("NoData") :
                 prices == null || prices.NeedsAnnual(now) ? T("Pending") :
@@ -261,8 +265,21 @@ namespace AllKeyShopPriceWatcher
         public decimal? Difference { get; }
         public string Distance => Difference?.ToString("+0.# %;-0.# %;0 %") ?? "—";
         public string Current => Money(CurrentAmount);
-        public string Observed { get; }
-        public string HistoricalDate { get; }
+        public decimal? OfficialAmount { get; }
+        public string Official => Money(OfficialAmount);
+        public string OfficialStore { get; }
+        public int? DiscountPercent { get; }
+        public string Discount => DiscountPercent.HasValue ? DiscountPercent.Value + " %" : "—";
+        public decimal? SavedAmount => OfficialAmount - CurrentAmount;
+        public string Savings => Money(SavedAmount);
+        public int? MetacriticScore { get; }
+        public string Metacritic => MetacriticScore?.ToString() ?? "—";
+        public decimal? DifferenceAmount => CurrentAmount - AnnualAmount;
+        public string DifferenceMoney => DifferenceAmount?.ToString("+0.00 €;-0.00 €;0.00 €") ?? "—";
+        public DateTime ObservedAt { get; }
+        public DateTime? MinimumAt { get; }
+        public string Observed => ObservedAt.ToLocalTime().ToString("g");
+        public string HistoricalDate => MinimumAt?.ToLocalTime().ToString("g") ?? "—";
         public string Status { get; }
         private static string Money(decimal? price) => price.HasValue ? price.Value.ToString("N2") + " €" : "—";
     }
@@ -293,13 +310,19 @@ namespace AllKeyShopPriceWatcher
         private static readonly ColumnDefinition[] Definitions =
         {
             new ColumnDefinition("game", "Title", nameof(WatchRow.Name), 245),
-            new ColumnDefinition("current", "Published", nameof(WatchRow.Current), 145, nameof(WatchRow.CurrentAmount)),
-            new ColumnDefinition("annual", "Annual", nameof(WatchRow.Annual), 105, nameof(WatchRow.AnnualAmount)),
-            new ColumnDefinition("distance", "AboveLow", nameof(WatchRow.Distance), 110, nameof(WatchRow.Difference)),
-            new ColumnDefinition("observed", "Observed", nameof(WatchRow.Observed), 140),
-            new ColumnDefinition("low-date", "LowDate", nameof(WatchRow.HistoricalDate), 140),
-            new ColumnDefinition("status", "Status", nameof(WatchRow.Status), 215),
-            new ColumnDefinition("list", "List", nameof(WatchRow.ListName), 140, visible: false)
+            new ColumnDefinition("official", "StorePrice", nameof(WatchRow.Official), 115, nameof(WatchRow.OfficialAmount)),
+            new ColumnDefinition("official-store", "OfficialStore", nameof(WatchRow.OfficialStore), 145),
+            new ColumnDefinition("current", "Published", nameof(WatchRow.Current), 115, nameof(WatchRow.CurrentAmount)),
+            new ColumnDefinition("discount", "Discount", nameof(WatchRow.Discount), 110, nameof(WatchRow.DiscountPercent)),
+            new ColumnDefinition("savings", "Savings", nameof(WatchRow.Savings), 105, nameof(WatchRow.SavedAmount)),
+            new ColumnDefinition("metacritic", "Metacritic", nameof(WatchRow.Metacritic), 95, nameof(WatchRow.MetacriticScore)),
+            new ColumnDefinition("annual", "Annual", nameof(WatchRow.Annual), 115, nameof(WatchRow.AnnualAmount)),
+            new ColumnDefinition("distance", "AboveLow", nameof(WatchRow.Distance), 135, nameof(WatchRow.Difference)),
+            new ColumnDefinition("difference", "Difference", nameof(WatchRow.DifferenceMoney), 120, nameof(WatchRow.DifferenceAmount)),
+            new ColumnDefinition("low-date", "LowDate", nameof(WatchRow.HistoricalDate), 150, nameof(WatchRow.MinimumAt)),
+            new ColumnDefinition("observed", "Observed", nameof(WatchRow.Observed), 165, nameof(WatchRow.ObservedAt)),
+            new ColumnDefinition("status", "Status", nameof(WatchRow.Status), 155),
+            new ColumnDefinition("list", "List", nameof(WatchRow.ListName), 140)
         };
 
         internal static string ColumnLabel(string id) => Definitions.FirstOrDefault(column => column.Id == id)?.Label;
@@ -309,9 +332,21 @@ namespace AllKeyShopPriceWatcher
         {
             var seen = new HashSet<string>();
             var ordered = (saved ?? Enumerable.Empty<ColumnPreference>())
-                .Where(column => ColumnLabel(column?.Id) != null && seen.Add(column.Id))
-                .Concat(Definitions.Where(column => seen.Add(column.Id))
-                    .Select(column => new ColumnPreference { Id = column.Id, Visible = column.Visible }));
+                .Where(column => ColumnLabel(column?.Id) != null && seen.Add(column.Id)).ToList();
+            // Place new columns beside related prices without reordering saved columns.
+            foreach (var definition in Definitions.Where(d => !seen.Contains(d.Id)))
+            {
+                var column = new ColumnPreference { Id = definition.Id, Visible = definition.Visible };
+                var index = ordered.FindIndex(c => c.Id == "current");
+                if (index >= 0 && (column.Id == "official" || column.Id == "official-store"))
+                    ordered.Insert(index, column);
+                else
+                {
+                    var previous = Array.IndexOf(Definitions, definition) - 1;
+                    var anchor = previous < 0 ? -1 : ordered.FindIndex(c => c.Id == Definitions[previous].Id);
+                    ordered.Insert(anchor < 0 ? ordered.Count : anchor + 1, column);
+                }
+            }
             var result = new System.Collections.ObjectModel.ObservableCollection<ColumnPreference>(ordered);
             // Migrate old layouts which had separate card and published price columns.
             if (saved != null && saved.Any(c => c?.Id == "published" && c.Visible))
@@ -439,6 +474,7 @@ namespace AllKeyShopPriceWatcher
             var ids = columns.Where(column => column.Visible).Select(column => column.Id).ToArray();
             if (visibleColumns.SequenceEqual(ids)) return;
             var sorted = grid.Columns.FirstOrDefault(column => column.SortDirection.HasValue);
+            grid.FrozenColumnCount = 0;
             grid.Columns.Clear();
             foreach (var id in ids)
             {
@@ -451,13 +487,14 @@ namespace AllKeyShopPriceWatcher
                     column.ElementStyle = new Style(typeof(TextBlock), DataGridTextColumn.DefaultElementStyle);
                     column.ElementStyle.Setters.Add(new Setter(ToolTipService.ToolTipProperty, new Binding(nameof(WatchRow.ListName))));
                 }
-                if (id == "distance" || id == "low-date")
+                if (id == "distance" || id == "difference" || id == "low-date")
                 {
                     column.ElementStyle = new Style(typeof(TextBlock), DataGridTextColumn.DefaultElementStyle);
                     column.ElementStyle.Setters.Add(new Setter(ToolTipService.ToolTipProperty, new Binding(nameof(WatchRow.ReferenceDetails))));
                 }
                 grid.Columns.Add(column);
             }
+            if (ids.FirstOrDefault() == "game") grid.FrozenColumnCount = 1;
             visibleColumns = ids;
         }
     }

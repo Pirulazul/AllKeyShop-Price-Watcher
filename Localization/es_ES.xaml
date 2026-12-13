@@ -69,15 +69,15 @@
     <sys:String x:Key="LOCAKSWatcherTitle">Nombre del juego</sys:String>
     <sys:String x:Key="LOCAKSWatcherStorePrice">Precio oficial</sys:String>
     <sys:String x:Key="LOCAKSWatcherCard">Tarjeta</sys:String>
-    <sys:String x:Key="LOCAKSWatcherAboveLow">Sobre mínimo</sys:String>
+    <sys:String x:Key="LOCAKSWatcherAboveLow">Sobre mínimo %</sys:String>
     <sys:String x:Key="LOCAKSWatcherOffer">Oferta</sys:String>
-    <sys:String x:Key="LOCAKSWatcherDiscount">Descuento</sys:String>
+    <sys:String x:Key="LOCAKSWatcherDiscount">Descuento %</sys:String>
     <sys:String x:Key="LOCAKSWatcherShop">Tienda</sys:String>
-    <sys:String x:Key="LOCAKSWatcherObserved">Última observación</sys:String>
-    <sys:String x:Key="LOCAKSWatcherLowDate">Fecha referencia</sys:String>
+    <sys:String x:Key="LOCAKSWatcherObserved">Última actualización</sys:String>
+    <sys:String x:Key="LOCAKSWatcherLowDate">Fecha del mínimo</sys:String>
     <sys:String x:Key="LOCAKSWatcherStatus">Estado</sys:String>
     <sys:String x:Key="LOCAKSWatcherList">Lista</sys:String>
-    <sys:String x:Key="LOCAKSWatcherPublished">Publicado en lista</sys:String>
+    <sys:String x:Key="LOCAKSWatcherPublished">Precio actual</sys:String>
     <sys:String x:Key="LOCAKSWatcherDealsOnly">Solo ofertas</sys:String>
     <sys:String x:Key="LOCAKSWatcherIgnored">Mostrar juegos ignorados</sys:String>
     <sys:String x:Key="LOCAKSWatcherSearch">Buscar juego</sys:String>
@@ -131,4 +131,8 @@
     <sys:String x:Key="LOCAKSWatcherProgressivePause">Duplicar la pausa tras cada error consecutivo hasta el máximo</sys:String>
     <sys:String x:Key="LOCAKSWatcherResetNetwork">Restablecer opciones avanzadas</sys:String>
     <sys:String x:Key="LOCAKSWatcherBadNetwork">Revisa los intervalos de las opciones avanzadas. La pausa máxima debe ser igual o superior a la inicial.</sys:String>
+    <sys:String x:Key="LOCAKSWatcherOfficialStore">Tienda oficial</sys:String>
+    <sys:String x:Key="LOCAKSWatcherSavings">Ahorro €</sys:String>
+    <sys:String x:Key="LOCAKSWatcherDifference">Diferencia €</sys:String>
+    <sys:String x:Key="LOCAKSWatcherMetacritic">Metacritic</sys:String>
 </ResourceDictionary>

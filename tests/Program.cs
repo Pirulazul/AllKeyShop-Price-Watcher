@@ -24,6 +24,11 @@ internal static class Program
                 return 0;
             }
             Integration.LoadLanguage("es_ES");
+            if (args.Length == 2 && args[0] == "--wishlist")
+            {
+                WishlistSample(args[1]).GetAwaiter().GetResult();
+                return 0;
+            }
             if (args.Length == 2 && args[0] == "--samples")
             {
                 Samples(args[1]);
@@ -129,38 +134,74 @@ internal static class Program
             "Los cuatro textos reaccionan a un tema claro");
         var columns = ((DockPanel)watcher.Content).Children.OfType<DataGrid>().Single().Columns
             .Select(c => c.Header is TextBlock heading ? heading.Text : (string)c.Header);
-        Check(columns.SequenceEqual(new[] { "Nombre del juego", "Publicado en lista", "Mejor 1 año",
-            "Sobre mínimo", "Última observación", "Fecha referencia", "Estado" }),
+        Check(columns.SequenceEqual(new[] { "Nombre del juego", "Precio oficial", "Tienda oficial", "Precio actual",
+            "Descuento %", "Ahorro €", "Metacritic", "Mejor 1 año", "Sobre mínimo %", "Diferencia €",
+            "Fecha del mínimo", "Última actualización", "Estado", "Lista" }),
             "Orden de columnas");
         layout.Move(layout.ToList().FindIndex(c => c.Id == "observed"), 0);
         layout.Single(c => c.Id == "low-date").Visible = false;
         layout.Single(c => c.Id == "list").Visible = true;
         watcher.Update(new List<WatchList> { list }, new List<WatchRow>(), "Prueba", false, layout);
-        Check(columns.First() == "Última observación" && columns.Contains("Lista") && !columns.Contains("Mejor histórico"),
+        Check(columns.First() == "Última actualización" && columns.Contains("Lista") && !columns.Contains("Fecha del mínimo"),
             "Orden y visibilidad personalizados");
         var now = DateTime.UtcNow;
         var quote = new GamePrices { HistoryFetched = now };
         quote.Annual.Add(new PricePoint { Amount = 29, Date = now.AddDays(-12) });
         var snapshot = new ListSnapshot { Fetched = now };
-        var item = new WishlistGame { Id = "698", Name = "Demo", PublishedPrice = 30 };
+        var item = new WishlistGame { Id = "698", Name = "Demo", PublishedPrice = 30, OfficialPrice = 50, DiscountPercent = 40 };
         var owned = new HashSet<string>();
         var annual = new WatchRow(list, snapshot, item, quote, owned, 60, false, now);
         Check(annual.Interesting && annual.CurrentAmount == 30 && annual.AnnualAmount == 29 &&
             annual.Difference == 1m / 29m, "Precio de lista frente al mínimo anual");
+        Check(annual.SavedAmount == 20 && annual.DifferenceAmount == 1 && annual.Discount == "40 %",
+            "Ahorro oficial y diferencia frente al mínimo");
         item.PublishedPrice = null;
-        Check(!new WatchRow(list, snapshot, item, quote, owned, 60, false, now).Interesting, "Sin precio no hay oferta");
+        var noPrice = new WatchRow(list, snapshot, item, quote, owned, 60, false, now);
+        Check(!noPrice.Interesting && noPrice.Savings == "—" && noPrice.DifferenceMoney == "—", "Sin precio no hay oferta");
         Check(quote.Minimum(now.AddYears(1)) == null && quote.NeedsAnnual(now.AddYears(1)), "Caduca el mínimo anual");
         var empty = AllKeyShopClient.ParseAnnual("{\"history\":[]}", now);
         Check(!empty.NeedsAnnual(now) && empty.Minimum(now) == null, "Un histórico vacío no genera reintentos inmediatos");
 
-
+        var old = new[] { "list", "observed", "game", "current", "annual", "distance", "low-date", "status" };
+        var migrated = WatchView.NormalizeColumns(old.Select(id => new ColumnPreference { Id = id, Visible = id != "list" }));
+        Check(migrated.Count == 14 && !migrated.First().Visible && migrated.Select(c => c.Id).Where(old.Contains).SequenceEqual(old),
+            "Migración de columnas de 0.2.5");
         var temporary = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
         var statePath = Path.Combine(temporary, "watch-state.json");
         var state = new WatchState();
         state.Alerts[list.Id] = new Dictionary<string, decimal> { ["698:All"] = 1.10m };
         try
         {
+            state.Prices[item.Id] = quote;
+            item.PublishedPrice = 24;
+            snapshot.Games = new List<WishlistGame> { item };
+            state.Observe(snapshot);
+            item.PublishedPrice = 32;
+            state.Observe(snapshot);
+            Check(quote.Minimum(now).Amount == 24 && quote.Minimum(now).Date == now, "Nuevo mínimo local y posterior subida");
             state.Save(statePath);
+            state = WatchState.Load(statePath);
+            quote = state.Prices[item.Id];
+            quote.MergeHistory(new GamePrices { Annual = { new PricePoint { Amount = 27, Date = now } } }, now);
+            Check(quote.Minimum(now).Amount == 24, "El mínimo persiste aunque el servidor siga por encima");
+            quote.Observe(26, now.AddDays(1));
+            Check(quote.Minimum(now.AddYears(1).AddDays(1)).Amount == 26, "Caduca el mínimo y sigue el siguiente día válido");
+            var newer = new WishlistGame { Id = "2" };
+            var older = new WishlistGame { Id = "3" };
+            var missing = new WishlistGame { Id = "4" };
+            state.PricesFor("2").MergeHistory(new GamePrices { Annual = { new PricePoint { Amount = 8, Date = now.AddDays(-90) } } }, now.AddHours(-2));
+            state.PricesFor("3").MergeHistory(new GamePrices { Annual = { new PricePoint { Amount = 6, Date = now.AddDays(-1) } } }, now.AddHours(-4));
+            var jobs = new[] { newer, missing, older };
+            state.PricesFor("4").Observe(15, now);
+            Check(state.PricesFor("4").Minimum(now) == null && state.HistoryQueue(jobs, now, true).Single() == missing,
+                "Un precio observado no sustituye la primera consulta anual");
+            state.Prices["4"] = new GamePrices();
+            state.PricesFor("4").MergeHistory(empty, now.AddHours(-1));
+            Check(state.HistoryQueue(jobs, now, true).SequenceEqual(new[] { missing, older, newer }),
+                "Sin precio primero y después por última consulta, no por fecha del mínimo");
+            state.PricesFor("4").MergeHistory(empty, now);
+            Check(state.HistoryQueue(jobs, now.AddHours(1), true).SequenceEqual(new[] { older, newer }),
+                "Las respuestas vacías no monopolizan los turnos");
             state.Save(statePath);
             Check(WatchState.Load(statePath).Alerts[list.Id]["698:All"] == 1.10m, "Persistencia y reemplazo de alertas");
         }
@@ -170,6 +211,25 @@ internal static class Program
             if (Directory.Exists(temporary)) Directory.Delete(temporary);
         }
 
+    }
+
+    private static async Task WishlistSample(string path)
+    {
+        using (var client = new AllKeyShopClient(new CaptureHandler(path, true)))
+        {
+            var games = await client.WishlistAsync(Example, CancellationToken.None);
+            Check(games.Count == 50 && games.Count(g => g.PublishedPrice.HasValue) == 43, "50 filas y 43 precios actuales");
+            Check(games.Count(g => g.OfficialPrice.HasValue && g.OfficialStore != null) == 42, "42 precios y tiendas oficiales");
+            Check(games.Count(g => g.DiscountPercent > 0) == 41 && games.Count(g => g.Metacritic.HasValue) == 43,
+                "41 descuentos positivos y 43 puntuaciones");
+            var first = games.First();
+            Check(first.OfficialPrice == 16.16m && first.OfficialStore == "Gamesplanet UK" && first.Metacritic == 79 &&
+                first.DiscountPercent == 77 && first.PublishedPrice == 3.74m, "Wolfenstein");
+            Check(games.Single(g => g.Name == "Cursed Companions").DiscountPercent == 0, "Cero real");
+            Check(games.Single(g => g.Name == "Kingmakers").OfficialPrice == null &&
+                games.Single(g => g.Name == "Kingmakers").DiscountPercent == null, "Precio oficial ausente");
+            Check(games.Where(g => !g.PublishedPrice.HasValue).All(g => !g.DiscountPercent.HasValue), "Sin precios ficticios");
+        }
     }
 
     private static async Task Offline(string folder, string url)
@@ -224,7 +284,9 @@ internal static class Program
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var second = request.RequestUri.AbsolutePath.EndsWith("/page/2/");
-            var html = File.ReadAllText(Path.Combine(folder, second ? "page2.html" : "list.html"));
+            // The one-page capture has no second page on disk. Adjust only its pagination metadata.
+            var html = File.Exists(folder) ? File.ReadAllText(folder).Replace("54 games", "50 games")
+                : File.ReadAllText(Path.Combine(folder, second ? "page2.html" : "list.html"));
             if (truncate) html = html.Replace("akswl-pagination-next", "removed-next");
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(html) });
         }

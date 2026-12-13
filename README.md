@@ -1,4 +1,4 @@
-# AllKeyShop Price Watcher 0.2.5
+# AllKeyShop Price Watcher 0.2.6
 
 Complemento para Playnite en modo Escritorio. Compara los precios publicados en listas públicas de AllKeyShop con el mínimo de los últimos 12 meses.
 
@@ -14,12 +14,14 @@ Cada lista conserva su nombre, URL, activación, intervalo, avisos, márgenes e 
 
 Desmarca **Activar actualización periódica general** para pausar las listas con intervalo `0`. Las listas con intervalo propio siguen su programación. La comprobación al inicio tiene su propio interruptor y **Actualizar** sigue disponible en el panel. Al volver a activar la actualización periódica general se recupera el intervalo guardado.
 
-En **Columnas del panel** puedes elegir las columnas visibles y su orden. La columna **Lista** está oculta inicialmente.
+En **Columnas del panel** puedes elegir las columnas visibles y su orden. Se conserva el orden relativo y la visibilidad de las columnas anteriores. Si el nombre del juego va primero, se mantiene fijo al desplazarse horizontalmente.
 
 ## Qué se compara
 
-- **Publicado en lista** recoge el precio en euros que muestra la lista. Una actualización no abre las fichas individuales.
-- **Mejor 1 año** es la menor observación positiva de la serie histórica desde la fecha UTC de hace un año. En caso de empate se muestra la fecha más reciente.
+- **Precio actual**, **Precio oficial**, **Tienda oficial**, **Descuento %** y **Metacritic** proceden de cada fila de la lista. La tienda corresponde al precio oficial. No se descargan portadas ni fichas. Un guion indica que falta el dato.
+- **Ahorro €** resta el precio actual al oficial. **Diferencia €** resta el mínimo anual al precio actual. **Sobre mínimo %** expresa esa diferencia respecto al mínimo anual.
+- **Mejor 1 año** combina el histórico consultado con el menor precio publicado observado cada día UTC. Una bajada actualiza el mínimo y su fecha en la misma lectura de la lista, sin adelantar el turno de consulta. Si después sube el precio o el servicio devuelve una cifra mayor, el mínimo local se conserva hasta que salga de los últimos 12 meses.
+- **Fecha del mínimo** corresponde a la observación del precio. **Última actualización** indica cuándo se leyó la lista. La consulta del histórico tiene su propia fecha para ordenar la cola.
 - La comparación agrupa tiendas, regiones, plataformas y ediciones. El histórico descarta las regiones identificadas como cuentas. El precio publicado no permite comprobar el tipo de oferta, la variante ni las comisiones. Comprueba las condiciones antes de comprar.
 - Se avisa si el importe entra en el margen porcentual o en el umbral en euros de la lista. Si falta un precio o un mínimo, se conserva la fila sin generar avisos.
 - Al activar **Ignorar en propiedad** se comparan títulos normalizados de la biblioteca de Playnite, sin distinción de plataforma. Alias y nombres de edición diferentes pueden requerir una coincidencia manual. Los juegos ignorados siguen disponibles en el panel y se pueden ocultar.
@@ -34,8 +36,8 @@ Para añadir un idioma, copia `Localization/en_US.xaml` con el código de idioma
 ## Consumo de red
 
 1. Cada actualización descarga todas las páginas de las listas seleccionadas. Las URL repetidas se leen una sola vez por actualización.
-2. Se reutilizan los mínimos anuales válidos de la versión 0.2.4. Solo se pide el JSON de los juegos sin mínimo o cuyo mínimo ha salido de la ventana anual. Se comparte por ID. Un histórico válido sin observaciones se marca como consultado y vuelve a comprobarse en la rotación.
-3. Tras completar los pendientes, Playnite renueva en segundo plano hasta **5 históricos por hora** entre todas las listas activas, primero los consultados hace más tiempo. El turno persiste al reiniciar. La rotación utiliza las listas ya leídas por esta versión, sin descargar sus páginas. Funciona mientras Playnite esté abierto, aunque el intervalo general esté desactivado. Desactiva una lista para excluirla de la rotación.
+2. Se reutilizan los mínimos anuales válidos de las versiones 0.2.4 y 0.2.5. Solo se pide el JSON de los juegos sin mínimo o cuyo mínimo ha salido de la ventana anual. Se comparte por ID. Un histórico válido sin observaciones se marca como consultado y vuelve a comprobarse en la rotación.
+3. Tras completar los pendientes, Playnite renueva en segundo plano hasta **5 históricos por hora** entre todas las listas activas, primero los juegos sin mínimo y después los consultados hace más tiempo. Cada juego recibe un turno por ronda para que las respuestas vacías no acaparen las consultas. El turno persiste al reiniciar. La rotación utiliza las listas ya leídas por esta versión, sin descargar sus páginas. Funciona mientras Playnite esté abierto, aunque el intervalo general esté desactivado. Desactiva una lista para excluirla de la rotación.
 
 En **Ajustes → Opciones avanzadas**, los cambios se guardan al aceptar. Cancelar descarta la edición. El botón de restablecimiento afecta solo a esta sección. Los valores iniciales también se usan al actualizar desde versiones sin estas opciones.
 
@@ -76,7 +78,7 @@ La prueba de integración simula Playnite. Las capturas locales de históricos s
 ```powershell
 dotnet build tests/Smoke.csproj -c Release
 .\tests\bin\Release\net462\Smoke.exe --integration
-.\tests\bin\Release\net462\Smoke.exe --languages .\dist\AllKeyShopWatcher_0.2.5.pext
+.\tests\bin\Release\net462\Smoke.exe --languages .\dist\AllKeyShopWatcher_0.2.6.pext
 .\tests\bin\Release\net462\Smoke.exe --samples '<carpeta de capturas>'
 .\tests\bin\Release\net462\Smoke.exe --live '<URL de tu lista pública>'
 ```

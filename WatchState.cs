@@ -34,17 +34,36 @@ namespace AllKeyShopPriceWatcher
         // Shared by automatic, startup and manual refreshes, including across restarts.
         public List<DateTime> DetailRequests { get; set; } = new List<DateTime>();
         public DateTime NextRotation { get; set; }
+        public DateTime RotationStarted { get; set; }
         public DateTime RetryAfter { get; set; }
         public int FailedRuns { get; set; }
+
+        internal GamePrices PricesFor(string id)
+        {
+            if (!Prices.TryGetValue(id, out var cached)) Prices[id] = cached = new GamePrices();
+            return cached;
+        }
+
+        internal void Observe(ListSnapshot snapshot)
+        {
+            foreach (var game in snapshot.Games.Where(g => g.Id != null && g.PublishedPrice > 0))
+                PricesFor(game.Id).Observe(game.PublishedPrice, snapshot.Fetched);
+        }
 
         internal List<WishlistGame> HistoryQueue(IEnumerable<WishlistGame> games, DateTime now, bool background)
         {
             var ordered = games.Where(g => g.Id != null).GroupBy(g => g.Id).Select(g => g.First())
-                .OrderBy(g => Prices.TryGetValue(g.Id, out var cached) ? cached.Checked : DateTime.MinValue)
+                .OrderBy(g => Prices.TryGetValue(g.Id, out var cached) && cached.Minimum(now) != null)
+                .ThenBy(g => Prices.TryGetValue(g.Id, out var cached) ? cached.Checked : DateTime.MinValue)
                 .ToList();
             var missing = ordered.Where(g => !Prices.TryGetValue(g.Id, out var cached) || cached.NeedsAnnual(now)).ToList();
             if (!background || missing.Count > 0 || NextRotation > now) return missing;
-            return ordered.Where(g => Prices[g.Id].Checked <= now.AddHours(-1)).Take(5).ToList();
+            // An empty response gets one turn per round, so it cannot starve the other games.
+            if (ordered.Count == 0) return missing;
+            if (RotationStarted == default || ordered.All(g => Prices[g.Id].Checked >= RotationStarted))
+                RotationStarted = now;
+            return ordered.Where(g => Prices[g.Id].Checked < RotationStarted &&
+                Prices[g.Id].Checked <= now.AddHours(-1)).Take(5).ToList();
         }
 
         internal bool HasCapacity(DateTime now, NetworkOptions network) =>
