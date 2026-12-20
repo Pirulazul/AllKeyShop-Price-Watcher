@@ -60,6 +60,8 @@ El panel muestra el final de una pausa. Los límites y la caché se guardan en l
 
 ## Compilar y empaquetar
 
+La [guía del catálogo de Playnite](catalog/README.md) explica cómo verificar la ficha y mantener el manifiesto de instalación al publicar versiones.
+
 Windows, SDK de .NET con soporte WPF, referencias de .NET Framework 4.6.2 y Playnite con SDK 6.13 o posterior de la serie 6 y las bibliotecas de su distribución. La compilación utiliza los paquetes de NuGet PlayniteSDK 6.13.0, AngleSharp 0.9.9 y Newtonsoft.Json 10.0.3. El complemento utiliza los ensamblados que ya distribuye Playnite.
 
 ```powershell

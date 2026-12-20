@@ -1,0 +1,10 @@
+AddonId: 25a8fcb6-15ba-49bf-992b-306b129c1d57
+Packages:
+  - Version: 0.2.6
+    RequiredApiVersion: 6.13.0
+    ReleaseDate: 2026-12-13
+    PackageUrl: https://github.com/Pirulazul/AllKeyShop-Price-Watcher/releases/download/v0.2.6/AllKeyShopWatcher_0.2.6.pext
+    Changelog:
+      - View official prices, official stores, discounts and Metacritic scores in 14 configurable columns.
+      - Keep local price drops in the rolling one-year low even when the remote history lags behind.
+      - Check missing lows first, then refresh up to five histories per hour, oldest first.

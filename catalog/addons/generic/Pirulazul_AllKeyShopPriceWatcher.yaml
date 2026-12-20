@@ -1,0 +1,24 @@
+AddonId: 25a8fcb6-15ba-49bf-992b-306b129c1d57
+Type: Generic
+Name: AllKeyShop Price Watcher
+Author: AllKeyShop Price Watcher contributors
+ShortDescription: Track public AllKeyShop wishlists and get alerts near one-year price lows.
+Description: |
+  Paste a public AllKeyShop wishlist URL into the plugin settings. Open the € sidebar in Playnite Desktop to compare current prices in EUR with the lowest prices seen in the past 12 months. Browse multiple lists together or separately and set a percentage or euro threshold for each list.
+
+  Optionally hide games you own. The plugin checks public lists and price histories on AllKeyShop and stores observations locally. Prices can combine different editions, regions and platforms. Check the offer type and fees before buying.
+
+  This unofficial plugin needs no AllKeyShop login. It checks GitHub for updates by default. You can disable this in the plugin settings.
+Tags:
+  - AllKeyShop
+  - Wishlist
+  - Price tracking
+  - Notifications
+SourceUrl: https://github.com/Pirulazul/AllKeyShop-Price-Watcher
+InstallerManifestUrl: https://raw.githubusercontent.com/Pirulazul/AllKeyShop-Price-Watcher/main/installer.yaml
+IconUrl: https://raw.githubusercontent.com/Pirulazul/AllKeyShop-Price-Watcher/main/icon.png
+Links:
+  Documentation: https://github.com/Pirulazul/AllKeyShop-Price-Watcher#readme
+  Releases: https://github.com/Pirulazul/AllKeyShop-Price-Watcher/releases
+  Issues: https://github.com/Pirulazul/AllKeyShop-Price-Watcher/issues
+  License: https://github.com/Pirulazul/AllKeyShop-Price-Watcher/blob/main/LICENSE
